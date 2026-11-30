@@ -258,6 +258,9 @@ wait 1100
 wait 600
 expect modesw 0
 wait 1100
+wait 600
+expect modesw 0
+wait 1100
 wait 2000
 expect drum 0
 expect page 16

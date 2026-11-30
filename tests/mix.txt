@@ -1,0 +1,95 @@
+# MIX HOME (HOME on the Space Echo's HOME): the strips' pans (SEL: PAN), the keys' mutes (F3 G3 A3 B3 C4) and solos (an
+# octave up), the limiter's ceiling (SELECT). tools/build.py bs2 --host, then from the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/mix.txt bs2/build/host
+bank_init
+reboot
+wait 600
+listen
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect page 59
+# the bass hard left: the right side silent
+tap SEL
+wait 30
+said MIX PAN
+spin K1 -127
+wait 30
+expect mix_pan0 0
+expect mix_pkl >-1
+expect mix_pkr >-1
+midi 90 30 7F
+wait 300
+expect mix_pkl >50
+expect mix_pkr <2
+midi 80 30 00
+wait 600
+# hard right
+spin K1 127
+wait 30
+expect mix_pan0 127
+expect mix_pkl >-1
+expect mix_pkr >-1
+midi 90 30 7F
+wait 300
+expect mix_pkl <2
+expect mix_pkr >50
+midi 80 30 00
+wait 600
+# F3 mutes the bass (its key dark), again: on
+key 0 down 100
+wait 30
+key 0 up
+said BASS MUTED
+expect mix_mute 1
+expect mix_pkr >-1
+midi 90 30 7F
+wait 300
+expect mix_pkr <2
+midi 80 30 00
+wait 600
+key 0 down 100
+wait 30
+key 0 up
+said BASS ON
+expect mix_mute 0
+# G4 solos the drums: the bass silent while it's on
+key 14 down 100
+wait 30
+key 14 up
+said DRUMS SOLO ON
+expect mix_solo 2
+expect mix_pkr >-1
+midi 90 30 7F
+wait 300
+expect mix_pkr <2
+midi 80 30 00
+wait 600
+key 14 down 100
+wait 30
+key 14 up
+said DRUMS SOLO OFF
+# the limiter: the ceiling down (SELECT), the bass held under it
+spin SELECT -127
+wait 30
+said LIMITER CEILING -12.7 DB
+expect mix_pkr >-1
+master 4095
+expect lim_min >-1
+midi 90 30 7F
+midi 90 37 7F
+midi 90 3C 7F
+wait 400
+expect mix_pkr <233
+expect lim_min <900
+midi 80 30 00
+midi 80 37 00
+midi 80 3C 00
+wait 600

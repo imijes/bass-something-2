@@ -107,4 +107,7 @@ wait 600
 expect page 42
 tap HOME
 wait 600
+expect page 59
+tap HOME
+wait 600
 expect page 16

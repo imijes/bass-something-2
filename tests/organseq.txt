@@ -46,5 +46,7 @@ tap HOME
 wait 1000
 tap HOME
 wait 1000
+tap HOME
+wait 1000
 said PIANO HOME
 expect pq_n 0

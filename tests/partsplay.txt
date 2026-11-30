@@ -29,6 +29,8 @@ expect modesw 0
 wait 1200
 expect modesw 0
 wait 1200
+expect modesw 0
+wait 1200
 said PIANO HOME
 tap REC
 wait 100
@@ -41,6 +43,8 @@ tap REC
 wait 50
 said PIANO REC OFF
 expect pq_n 2
+expect modesw 0
+wait 1200
 expect modesw 0
 wait 1200
 expect modesw 0
@@ -85,6 +89,8 @@ said UPPER MANUAL PLAYING
 expect dt_run 1
 expect dq_hush 1
 expect pq_mute 2
+expect modesw 0
+wait 1200
 expect modesw 0
 wait 1200
 expect modesw 0

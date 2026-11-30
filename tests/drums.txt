@@ -126,6 +126,10 @@ expect page 42
 wait 1500
 tap HOME
 wait 100
+expect page 59
+wait 1500
+tap HOME
+wait 100
 expect page 16
 expect mpan 1
 wait 600
@@ -149,6 +153,10 @@ wait 600
 expect modesw 0
 wait 1100
 expect page 42
+wait 600
+expect modesw 0
+wait 1100
+expect page 59
 wait 600
 expect modesw 0
 wait 1100
@@ -196,6 +204,10 @@ expect page 42
 wait 600
 expect modesw 0
 wait 1100
+expect page 59
+wait 600
+expect modesw 0
+wait 1100
 expect page 16
 wait 600
 wait 30
@@ -230,7 +242,10 @@ wait 30
 expect dt_hits 6
 key w15 up
 key b10 up
-# HOME held again, four times: the RMI's mode, the organ's, the Space Echo's, then the synth's, its HOME
+# HOME held again, five times: the RMI's mode, the organ's, the Space Echo's, MIX HOME's, then the synth's, its HOME
+expect modesw 0
+wait 1100
+wait 600
 expect modesw 0
 wait 1100
 wait 600
