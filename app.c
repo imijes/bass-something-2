@@ -1087,6 +1087,17 @@ static void mo_clock(uint32_t m)             /* eng_run's: the clock's ticks in 
     if (run)
         mo_pos += x ? (float)eng.ext_ticks : clock_bpm() * (24.0f / 60.0f / BS2_RATE) * (float)m;
 }
+static volatile uint32_t clk_rt_inc;         /* CLOCK OUT: a 0.1 ms's share of a tick, in 2^32ths (0: none; eng_run's) */
+void app_tick_fast(void)                     /* 10 kHz, the timer interrupt: CLOCK OUT's ticks to USB at their time
+                                              * (integers only: no float state to keep in an interrupt) */
+{
+    static uint32_t ph;
+    const uint32_t inc = clk_rt_inc;
+    if (!inc)
+        ph = 0;
+    else if ((ph += inc) < inc)              /* (wrapped: a tick due) */
+        plat_midi_rt(0x0Fu | 0xF8u << 8);
+}
 static void eng_run(uint32_t m)              /* each modulation step, m samples */
 {
     uint32_t i, src = !arp_takes() ? SRC_NONE
@@ -1104,10 +1115,14 @@ static void eng_run(uint32_t m)              /* each modulation step, m samples 
                 held_del(eng.held[i]);
     eng.ext_age = eng.ext_age < EXT_HOLD ? eng.ext_age + m : EXT_HOLD;
     eng.ext_span += m;
-    if (set.clk_out && !ext_clock())         /* the tempo out as MIDI clock, whether anything plays or not */
+    if (set.clk_out && !ext_clock()) {       /* the tempo out as MIDI clock, whether anything plays or not: to USB from
+                                              * the 10 kHz tick (app_tick_fast), to Bluetooth from here */
+        clk_rt_inc = (uint32_t)(clock_bpm() * (24.0f / 60.0f / 10000.0f) * 4294967296.0f);
         for (eng.clk_out += clock_bpm() * (24.0f / 60.0f / BS2_RATE) * (float)m; eng.clk_out >= 1.0f;
              eng.clk_out -= 1.0f)
-            plat_midi_send(0x0Fu | 0xF8u << 8, TO_USB | TO_BLE);
+            plat_midi_send(0x0Fu | 0xF8u << 8, TO_BLE);
+    } else
+        clk_rt_inc = 0;
     if (src != eng.src) {                    /* started, stopped, the other took over, or MIDI's start */
         eng_quiet();
         eng.src = src;

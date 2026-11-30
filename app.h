@@ -203,6 +203,9 @@ void app_input_only(void);               /* between frames: input only */
 void app_say(const char *a, const char *b);   /* a short message on the screen and to a screen reader */
 #define APP_SPEAKER                      /* SPEAKER (GLO AUDIO): the mono sum, BASS+ and OFF, for the speaker alone (bs2_spk.c) */
 #define APP_USB_ROUTE                    /* the computer's USB audio as the external input (OSC MIXER's EXT: plat_usb_audio_route) */
+#define APP_TICK_FAST                    /* CLOCK OUT's ticks to USB at their time, from the 10 kHz tick (plat_midi_rt) */
+void app_tick_fast(void);
+#define FM1B_ERASE_SLICED 1              /* a save's erases in windows of about 1 ms, the sound on between them */
 #define APP_SYSEX                        /* Bass Station II patch dumps over USB (bs2_sysex.c) */
 int app_sysex(const uint8_t *p, uint32_t n);
 /* backup and restore over USB (fm1.toml backup = true: device/backup.c, tools/fm1_backup.py --magic BS2B, web/backup): all
