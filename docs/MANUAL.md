@@ -143,11 +143,11 @@ the keys' reach lights OCT-, one above lights OCT+.
 | OCT− · OCT+ | The octave, from −2 to +2. |
 | SEL | MASTER, the patch page. On GLOBAL DUMP, the sound out as a SysEx dump instead; on the RND pages, their own (see RND Synth); on the SEQ page while the sequencer records, the step's legato (see SEQ). |
 | MASTER | The volume. |
-| REC | Recording on or off, from any page (see SEQ). On GLOBAL CONNECT it finds a Bluetooth MIDI device instead. |
+| REC | Recording on or off, from any page (see SEQ). On HOME it records the bass into the drum pattern instead (see [The bass's part](#the-bass-s-part)). On GLOBAL CONNECT it finds a Bluetooth MIDI device instead. |
 | Hold EDIT | Held for a second: a random sound (see below), on every page. |
 | Hold ARP or SEQ | Held for a second: AFX mode on or off. A shorter press opens the page as usual. |
 | Hold GLO | Held for a second: the RND pages, for Cyma Forma's RND Synth; held again, back to GLOBAL. See RND Synth. |
-| PLAY | Plays the sequence at its own key (the arp on, in PLAY), or stops it. |
+| PLAY | Plays the sequence at its own key (the arp on, in PLAY), or stops it. On HOME it turns the bass's part of the pattern on or off instead. |
 | SAVE | Saves the sound and the settings: press it, pick the patch with PRESET, press it again (see MASTER). |
 
 The keys sense how hard they're played, with no change to the FM-1. The 20 lowest keys (F3 to C5) give velocity and
@@ -685,6 +685,22 @@ There is one clock. While a pattern runs, the synth's arp and sequencer follow t
 | K4 · TRANSPORT | ON (the default): the drums' run and stop also start and stop the synth's arp or sequence, and the piano's part. OFF: each runs on its own: the drums' PLAY stops the drums alone while the piano's part plays on (again, they come back in on the beat), and the piano's PLAY starts and stops its part alone |
 
 ![DRUM MODS: the Swing Lock and Transport knobs on their plate](img/screen-drum-mods.png "DRUM MODS (FX)")
+
+### The bass's part
+
+Like the piano and the organ, the bass has its own part of each drum pattern. On the bass's HOME:
+
+| Button | Tap | Held a second |
+| --- | --- | --- |
+| REC | Records the bass into the pattern playing (with the drums stopped, the pattern shown starts). Again: recording off | Erase: hold a key as the loop passes its notes, and they're gone |
+| PLAY | The bass's part on or off, the drums playing on | Undo: the last pass you recorded notes in is taken back |
+| SEQ | Opens SEQ, as on any page | Clears the pattern's bass part |
+
+It records what the bass plays: your keys, and the arp's or the sequencer's notes as they play them, legato steps
+included. The part plays them back as recorded, even with the arp off later. While the bass's part records, or has
+notes in the pattern, TRANSPORT doesn't start the bass's sequence with the drums, so the two don't play over each
+other. The part is saved with the drums' patterns, and in a backup. A backup from v0.9.4 or earlier still restores,
+with the bass's parts empty.
 
 FX again opens DRUM ROOM, the small room the drums ring in. Each knob starts at 64, the room as modelled. The settings are kept through a restart.
 

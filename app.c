@@ -1277,6 +1277,43 @@ static void b3_play(uint32_t note, uint32_t vel)   /* the organ's keys' or its c
         o_note(note, vel);
     pq_p = was;
 }
+/* the bass's part: what the voice plays (its keys, arp, sequencer: voice_note and voice_trig) recorded as it changes,
+ * before the part's block; the part plays the voice as the arp does (eng_play, eng_glide), not recorded again */
+static int32_t bq_note = -1;                 /* the voice's note as the part last saw it, */
+static uint32_t bq_trig;                     /* its note-ons */
+static void bq_follow(void)                  /* (audio interrupt: pq_p as it found it) */
+{
+    const int32_t n = voice_note;
+    const uint32_t tr = voice_trig, was = pq_p;
+    if (n == bq_note && (n < 0 || tr == bq_trig))
+        return;
+    pq_p = PQ_BASS;
+    if (bq_note >= 0)
+        pq_key((uint32_t)bq_note, 0);
+    if (n >= 0) {
+        pq_glide = (uint8_t)(bq_note >= 0 && (tr == bq_trig || voice_legato));   /* (the note changed under a held one:
+                                              * its envelopes go on) */
+        pq_key((uint32_t)n, (uint32_t)clamp((int32_t)(voice_vel * 127.0f + 0.5f), 1, 127));
+        pq_glide = 0;
+    }
+    pq_p = was;
+    bq_note = n;
+    bq_trig = tr;
+}
+static void bq_sound(uint32_t k, uint32_t v, int glide)
+{
+    if (v) {
+        voice_vel = (float)v / 127.0f;
+        if (!glide || voice_note < 0) {      /* (a glide after a gap: a note of its own) */
+            voice_legato = 0;
+            voice_trig++;
+        }
+        voice_note = (int32_t)k;
+    } else if (voice_note == (int32_t)k)
+        voice_note = -1;
+    bq_note = voice_note;
+    bq_trig = voice_trig;
+}
 static void route_follow(void)               /* what the bass plays (its keys, arp, sequencer) on the RMI too (ROUTE):
                                               * not while the RMI plays the bass, so a note goes one way, once */
 {
@@ -1794,7 +1831,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     }
     midi_in();
     route_follow();
-    pq_block();                              /* (the piano's part: its notes before the piano's block) */
+    bq_follow();                             /* (the bass's part: what the voice played, recording) */
+    pq_block();                              /* (the parts: the piano's notes before the piano's block) */
     dt_block();
     rmi_block();
 #if BS2_B3
@@ -5047,6 +5085,10 @@ static const char *btn_hint(uint32_t k)      /* button k's, pressed on this page
                : k == B_HOME ? "Piano Home" : k == B_REC ? "REC tap: Record piano, hold: Erase"
                : k == B_PLAY ? "PLAY tap: Piano part on/off, hold: Undo" : k == B_SEQ ? "SEQ hold: Clear the piano part" : k == B_SAVE ? "SAVE tap: Save drums + piano"
                : "Unused here, SEL: panels";
+    if (ui.page == PG_HOME && (k == B_REC || k == B_PLAY || k == B_SEQ))   /* (BASS HOME's: the bass's part, as the
+                                              * piano's) */
+        return k == B_REC ? "REC tap: Record bass, hold: Erase" : k == B_PLAY ? "PLAY tap: Bass part on/off, hold: Undo"
+               : "SEQ tap: Sequencer, hold: Clear the bass part";
     if (ui.drum && !RND_PAGE(ui.page)) {     /* (every button the drums', as dt_button: the bass's form) */
         const uint32_t f = ui.dt_fn;
         const char *to = 0, *more = 0;
@@ -5224,10 +5266,17 @@ static void se_button(uint32_t k)
  * starts the part alone (the drums' clock running, hushed; the other part muted) and stops it alone (the clock too once
  * neither part plays) */
 static uint32_t pq_target(void) { return dq.run ? dq.cur : ui.dt_pat; }
+static const char *const PQ_NAME[PQ_NPART] = {"PIANO", "ORGAN", "BASS"};
+static const char *const PQ_REC_SAY[PQ_NPART] = {"PIANO REC", "ORGAN REC", "BASS REC"};
+static const char *pq_who(void)              /* what PLAY, its undo and SEQ held act on */
+{
+    return pq_p == PQ_BASS ? "BASS PART" : pq_p == PQ_PIANO ? "PIANO PART" : ui.olower ? "LOWER MANUAL" : "UPPER MANUAL";
+}
+static uint32_t pq_mine(void) { return pq_p == PQ_ORGAN ? 1u << ui.olower : 0u; }   /* (the organ's: the manual's bit) */
 static int pq_go(void)                       /* the drums running, for recording: 0 refused */
 {
     if (pq_target() >= DQ_NPAT) {
-        app_say("PIANO", "99 CAN'T RECORD");
+        app_say(PQ_NAME[pq_p], "99 CAN'T RECORD");
         return 0;
     }
     if (!dq.run)
@@ -5239,7 +5288,7 @@ static void pq_rec_tap(void)
     char t[16] = "PATTERN ";
     if (pq.rec == PQR_REC) {
         pq_cmd(PQC_REC, PQR_OFF);
-        app_say(pq_p ? "ORGAN REC" : "PIANO REC", "OFF");
+        app_say(PQ_REC_SAY[pq_p], "OFF");
         return;
     }
     if (!pq_go())
@@ -5247,14 +5296,14 @@ static void pq_rec_tap(void)
     pq_cmd(PQC_MUTE, 0);
     pq_cmd(PQC_REC, PQR_REC);
     t[8] = (char)('0' + pq_target() / 10u), t[9] = (char)('0' + pq_target() % 10u), t[10] = 0;
-    app_say(pq_p ? "ORGAN REC" : "PIANO REC", t);
+    app_say(PQ_REC_SAY[pq_p], t);
 }
 static void pq_erase_hold(void)
 {
     if (!pq_go())
         return;
     pq_cmd(PQC_REC, PQR_ERASE);
-    app_say(pq_p ? "ORGAN ERASE" : "PIANO ERASE", "HOLD KEYS");
+    app_say(pq_p == PQ_BASS ? "BASS ERASE" : pq_p ? "ORGAN ERASE" : "PIANO ERASE", "HOLD KEYS");
 }
 static int pq_live(uint32_t p, uint32_t g, uint32_t m)   /* part p's notes in pattern g that the mute bits m let play */
 {
@@ -5278,6 +5327,14 @@ static void pq_mute_part(uint32_t p, uint32_t m)   /* part p muted or not (pq_p 
     pq_cmd(PQC_MUTE, m);
     pq_part(was);
 }
+static int pq_others_sound(void)             /* a part but pq_p's playing the pattern now */
+{
+    uint32_t p;
+    for (p = 0; p < PQ_NPART; p++)
+        if (p != pq_p && pq_sounds(p))
+            return 1;
+    return 0;
+}
 static void pq_both_manuals(void)            /* the drums' transport: the organ's part both manuals, unless it's off */
 {
     if (pq_[1].mute != pq_full(1))
@@ -5285,13 +5342,13 @@ static void pq_both_manuals(void)            /* the drums' transport: the organ'
 }
 static void pq_play_tap(void)                /* (the organ's: the manual played's notes alone, the other's left as they are) */
 {
-    const char *const who = !pq_p ? "PIANO PART" : ui.olower ? "LOWER MANUAL" : "UPPER MANUAL";
-    const uint32_t mine = pq_p ? 1u << ui.olower : 1u, full = pq_full(pq_p), m = pq.mute, g = dq.cur;
+    const char *const who = pq_who();
+    const uint32_t mine = pq_p == PQ_ORGAN ? 1u << ui.olower : 1u, full = pq_full(pq_p), m = pq.mute, g = dq.cur;
     if (dq.run && dq.hush) {                 /* (the drums stopped, the clock on for the parts: this part alone off or on;
                                               * the clock stopped once none plays) */
         if (pq_live(pq_p, g, m | (full & ~mine))) {
             pq_cmd(PQC_MUTE, m | mine);
-            if (!pq_live(pq_p, g, m | mine) && !pq_sounds(pq_p ^ 1u))
+            if (!pq_live(pq_p, g, m | mine) && !pq_others_sound())
                 dq_cmd(DQC_STOP, 0, 0);
             app_say(who, "STOPPED");
         } else {
@@ -5304,7 +5361,12 @@ static void pq_play_tap(void)                /* (the organ's: the manual played'
         if (ui.dt_pat < DQ_NPAT && set.dtrans_off && pq_live(pq_p, ui.dt_pat, full & ~mine)) {   /* (the part alone: the
                                               * other one muted, its own PLAY to start it) */
             pq_cmd(PQC_MUTE, full & ~mine);
-            pq_mute_part(pq_p ^ 1u, pq_full(pq_p ^ 1u));
+            {
+                uint32_t p;
+                for (p = 0; p < PQ_NPART; p++)
+                    if (p != pq_p)
+                        pq_mute_part(p, pq_full(p));
+            }
             dq_cmd(DQC_RUN, ui.dt_pat, 0);
             dq_cmd(DQC_HUSH, 1, 0);
             app_say(who, "PLAYING");
@@ -5715,9 +5777,10 @@ static void hold_tap(uint32_t k)
         mode_switch();
     else if (k == B_HOME)                         /* HOME: the whole panel (the first page), the mode's */
         home_back();
-    else if (k == B_REC && (ui.rmi || ui.b3) && ui.page != PG_GCONN)   /* the piano's or the organ's: its part */
+    else if (k == B_REC && (ui.rmi || ui.b3 || ui.page == PG_HOME) && ui.page != PG_GCONN)   /* the piano's, the organ's,
+                                              * BASS HOME's: its part */
         pq_rec_tap();
-    else if (k == B_PLAY && (ui.rmi || ui.b3))
+    else if (k == B_PLAY && (ui.rmi || ui.b3 || ui.page == PG_HOME))
         pq_play_tap();
     else if (k == B_SEQ && (ui.rmi || ui.b3))   /* (its tap: what its hold does) */
         app_say("SEQ HOLD", "CLEARS THE PART");
@@ -6168,17 +6231,17 @@ static void hold_step(uint32_t btn)
             randomize();
         else if (ui.hold_k == B_ARP && ui.b3)   /* (the organ's: its Leslie's brake) */
             organ_brake();
-        else if (ui.hold_k == B_REC && (ui.rmi || ui.b3))
+        else if (ui.hold_k == B_REC && (ui.rmi || ui.b3 || ui.page == PG_HOME))
             pq_erase_hold();
-        else if (ui.hold_k == B_SEQ && (ui.rmi || ui.b3)) {   /* (the piano's or the organ's: the pattern's part, whole) */
+        else if (ui.hold_k == B_SEQ && (ui.rmi || ui.b3 || ui.page == PG_HOME)) {   /* (the piano's, the organ's, BASS
+                                              * HOME's: the pattern's part, whole) */
             if (pq_target() < DQ_NPAT) {
-                pq_cmd(PQC_CLEAR, pq_target() | (pq_p ? 1u << ui.olower : 0u) << 8);   /* (the organ's: the manual
-                                              * played's notes alone) */
-                app_say(!pq_p ? "PIANO PART" : ui.olower ? "LOWER MANUAL" : "UPPER MANUAL", "CLEARED");
+                pq_cmd(PQC_CLEAR, pq_target() | pq_mine() << 8);   /* (the organ's: the manual played's notes alone) */
+                app_say(pq_who(), "CLEARED");
             }
-        } else if (ui.hold_k == B_PLAY) {      /* (the piano's or the organ's: its last pass taken back) */
-            pq_cmd(PQC_UNDO, pq_p ? 1u << ui.olower : 0u);   /* (the organ's: the manual played's notes alone) */
-            app_say(!pq_p ? "PIANO" : ui.olower ? "LOWER MANUAL" : "UPPER MANUAL", "LAST PASS UNDONE");
+        } else if (ui.hold_k == B_PLAY) {      /* (the part's last pass taken back) */
+            pq_cmd(PQC_UNDO, pq_mine());     /* (the organ's: the manual played's notes alone) */
+            app_say(pq_p == PQ_PIANO ? "PIANO" : pq_who(), "LAST PASS UNDONE");
         }
         else if (ui.hold_k == B_REC)         /* (the drums' alone: the synth's REC acts on release) */
             ;
@@ -6221,7 +6284,8 @@ static void leds_out(uint32_t buttons, uint32_t keys)
 
 static void input(void)
 {
-    pq_part(ui.b3);                          /* (the part REC and PLAY act on: the organ's in its mode, else the piano's) */
+    pq_part(ui.b3 ? PQ_ORGAN : !ui.rmi && !ui.drum && !ui.se ? PQ_BASS : PQ_PIANO);   /* (the part REC and PLAY act on:
+                                              * the organ's in its mode, the bass's in its, else the piano's) */
     uint32_t keys, btn = plat_buttons(), k, lit, below, above, mid, mid_b;
     const uint32_t ki = key_inst();          /* (who the keys play) */
     static uint8_t mid_was;                  /* (the lights' middle level set last time: let go once) */
@@ -6370,7 +6434,8 @@ static void input(void)
                  && k != B_SEQ && !RND_PAGE(ui.page) && ui.page != PG_GDUMP)
             rmi_button(k);
         else if (k == B_ARP || k == B_SEQ || k == B_GLO || k == B_REC || k == B_HOME || k == B_EDIT
-                 || ((ui.rmi || ui.b3) && k == B_PLAY)   /* (the piano's or the organ's part: not the bass's sequence) */
+                 || ((ui.rmi || ui.b3 || ui.page == PG_HOME) && k == B_PLAY)   /* (the piano's, the organ's, BASS HOME's
+                                              * part: not the bass's sequence) */
                  || (ui.b3 && k == B_SEL && ORGAN_PAGE(ui.page))) {   /* on release, or once held
                                               * HOLD_MS (hold_step) */
             ui.hold_k = (uint8_t)k;
@@ -6442,7 +6507,9 @@ static void input(void)
     }
     if (ui.dt_was != dq.run && set.clk_out && !ext_clock())   /* (SEND CLK: the drums the master, start and stop out) */
         plat_midi_send(0x0Fu | (dq.run ? 0xFAu : 0xFCu) << 8, TO_USB | TO_BLE);
-    if (ui.dt_was != dq.run && !set.dtrans_off)
+    if (ui.dt_was != dq.run && !set.dtrans_off      /* (not the sequence over the bass's part: recording it, or its
+                                              * notes in the pattern) */
+        && !(dq.run && (pq_[PQ_BASS].rec || pq_live(PQ_BASS, dq.cur, pq_[PQ_BASS].mute))))
         dt_bass_transport(dq.run);
     ui.dt_was = dq.run;
     dq.sel = ui.dt_pat;
@@ -6630,6 +6697,9 @@ static void input(void)
     else if (ui.rmi && !ui.drum)             /* (the piano's part: PLAY lit as it plays, REC as it records) */
         leds_out(btn | (dq.dirty ? 1u << B_SAVE : 0u) | (uint32_t)(dq.run && !pq.mute) << B_PLAY
                   | (uint32_t)(pq.rec != 0u) << B_REC, keys | lit);
+    else if (ui.page == PG_HOME)             /* (BASS HOME: the bass's part, as the piano's) */
+        leds_out(btn | (set_dirty ? 1u << B_SAVE : 0u) | (uint32_t)patch.arp_on << B_ARP | (uint32_t)(dq.run && !pq.mute) << B_PLAY
+                  | (uint32_t)(pq.rec != 0u) << B_REC | below << B_OCTDN | above << B_OCTUP, keys | lit);
     else if (ui.drum)
         leds_out(btn | (dq.dirty ? 1u << B_SAVE : 0u) | (uint32_t)dt_play_light() << B_PLAY
                   | (uint32_t)dt_rec_light() << B_REC, keys | lit);

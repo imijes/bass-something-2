@@ -95,15 +95,17 @@ static struct {
     volatile uint32_t pass;                  /* a pattern's pass begun (its loop, the next): the piano's part follows it */
     float roll_t, roll_g, roll_inc;          /* ticks since its last hit, between hits, a sample's */
 } dq PLAT_POOL;
-/* the piano's part and the organ's (their pages: REC, PLAY), parts of each pattern: their notes each in a pool as the
- * drums' hits, saved with them; the pq_ functions act on part pq_p's (pqm, pq, pqq: 0 the piano's, 1 the organ's), the
+/* the piano's part, the organ's and the bass's (their HOMEs: REC, PLAY), parts of each pattern: their notes each in a
+ * pool as the drums' hits, saved with them; the pq_ functions act on part pq_p's (pqm, pq, pqq: PQ_PIANO, PQ_ORGAN,
+ * PQ_BASS), the
  * audio's on each in turn (pq_block), the main loop's on the one it names (pq_part). An event: time 19 bits, key 7, velocity 4 (0: its Note Off), the sustain pedal's (its key's place: 0 up, 1
  * down), fresh (recorded in the last pass with notes: PLAY held takes them back) */
 #define PQ_EV 3700u
 #define PQ_MAGIC 0x50515331u
 #define PQ_K(e) ((e) >> 19 & 0x7Fu)
 #define PQ_V(e) ((e) >> 26 & 15u)
-#define PQ_PED (1u << 30)
+#define PQ_PED (1u << 30)                     /* (the bass's: a Note On played legato, its glide: PQ_GLIDE) */
+#define PQ_GLIDE PQ_PED
 #define PQ_NEW (1u << 31)
 typedef struct {
     uint32_t magic;
@@ -111,7 +113,7 @@ typedef struct {
     uint16_t start[DQ_NPAT], n[DQ_NPAT];
     uint32_t ev[PQ_EV];
 } pq_mem_t;
-#define PQ_NPART 2u
+enum { PQ_PIANO, PQ_ORGAN, PQ_BASS, PQ_NPART };
 static pq_mem_t pqm_[PQ_NPART] PLAT_POOL;
 enum { PQR_OFF, PQR_REC, PQR_ERASE };
 typedef struct {
@@ -133,21 +135,23 @@ static uint32_t pq_p;                        /* the part the pq_ functions act o
 #define pq (pq_[pq_p])
 #define pqq (pqq_[pq_p])
 static void pq_part(uint32_t p) { pq_p = p < PQ_NPART ? p : 0u; }   /* (the main loop's: the part it acts on) */
-static uint32_t pq_n(uint32_t g) { return (uint32_t)pqm_[0].n[g] + pqm_[1].n[g]; }   /* (pattern g's notes, both parts) */
-static int pq_recording(void) { return pq_[0].rec || pq_[1].rec; }
+static uint32_t pq_n(uint32_t g) { return (uint32_t)pqm_[0].n[g] + pqm_[1].n[g] + pqm_[2].n[g]; }   /* (pattern g's
+                                              * notes, every part) */
+static int pq_recording(void) { return pq_[0].rec || pq_[1].rec || pq_[2].rec; }
+static int pq_ped(uint32_t e) { return (e & PQ_PED) && pq_p != PQ_BASS; }   /* the pedal's event (the bass's: a glide) */
 enum { PQC_REC, PQC_MUTE, PQC_UNDO, PQC_CLEAR };
 static void pq_cmd(uint32_t op, uint32_t a) { fifo_put(&pqq, op | a << 8); }
-static uint32_t pq_full(uint32_t p) { return p ? 3u : 1u; }   /* pq.mute, part p silent: the piano's 1, the organ's a bit
+static uint32_t pq_full(uint32_t p) { return p == PQ_ORGAN ? 3u : 1u; }   /* pq.mute, part p silent: 1, the organ's a bit
                                               * each manual's (1 the upper, 2 the lower: its PLAY the manual played's) */
 static uint32_t pq_kbit(uint32_t k)          /* the mute bits a key answers to (the organ's: its manual's) */
 {
     uint32_t lower = 0;
-    if (!pq_p)
+    if (pq_p != PQ_ORGAN)
         return 3u;
     b3_unkey(k, &lower);
     return 1u << lower;
 }
-static uint32_t pq_mbit(uint32_t e) { return e & PQ_PED ? 3u : pq_kbit(PQ_K(e)); }   /* (an event's) */
+static uint32_t pq_mbit(uint32_t e) { return pq_ped(e) ? 3u : pq_kbit(PQ_K(e)); }   /* (an event's) */
 static fifo_t dqq;                           /* main loop -> audio: op | a << 8 | b << 16 */
 enum { DQC_RUN, DQC_STOP, DQC_CUE, DQC_HIT, DQC_EKEY, DQC_ERASE, DQC_COPY, DQC_SONG, DQC_SCUE, DQC_ROLL, DQC_ROLLOFF,
        DQC_HUSH };
@@ -380,7 +384,8 @@ static const char *dq_copy_no(uint32_t a, uint32_t b)   /* why pattern a won't g
 {
     if (a >= DQ_NPAT || b >= DQ_NPAT || (!dqm.pat[a].n && !pq_n(a)))
         return "Nothing to copy";
-    if (dqm.used + dqm.pat[a].n > DQ_HITS || pqm_[0].used + pqm_[0].n[a] > PQ_EV || pqm_[1].used + pqm_[1].n[a] > PQ_EV)
+    if (dqm.used + dqm.pat[a].n > DQ_HITS || pqm_[0].used + pqm_[0].n[a] > PQ_EV || pqm_[1].used + pqm_[1].n[a] > PQ_EV
+        || pqm_[2].used + pqm_[2].n[a] > PQ_EV)
         return "Memory full";
     if ((dqm.pat[b].n ? dqm.pat[b].len : 0u) + dqm.pat[a].len > 0x7FFFFu)
         return "Pattern too long";
@@ -444,7 +449,7 @@ static void pq_clear(uint32_t g)             /* pattern g's part erased (ERASE P
     if (g == pq.pat)
         pq.idx = 0;
 }
-static void pq_clear_all(uint32_t g)         /* both parts' (ERASE PATTERN: the audio's, pq_p kept) */
+static void pq_clear_all(uint32_t g)         /* every part's (ERASE PATTERN: the audio's, pq_p kept) */
 {
     const uint32_t was = pq_p;
     for (pq_p = 0; pq_p < PQ_NPART; pq_p++)
@@ -471,7 +476,7 @@ static void pq_copy(uint32_t a, uint32_t b, uint32_t off)   /* a's part after b'
  * place, -1 full */
 static int32_t pq_put(uint32_t g, uint32_t e)
 {
-    const uint32_t t = DQ_T(e), late = !(e & PQ_PED) && PQ_V(e), n = pqm.n[g];
+    const uint32_t t = DQ_T(e), late = !pq_ped(e) && PQ_V(e), n = pqm.n[g];
     uint32_t i;
     if (pqm.used >= PQ_EV) {
         pq.full = 1;
@@ -491,6 +496,7 @@ static int32_t pq_put(uint32_t g, uint32_t e)
         pq.idx++;                            /* (behind the playhead: not this pass) */
     return (int32_t)i;
 }
+static uint8_t pq_glide;                     /* (the bass's next Note On played legato: recorded so) */
 static void pq_rec_on(uint32_t k, uint32_t v)
 {
     const dq_pat_t *p = &dqm.pat[dq.cur];
@@ -505,7 +511,8 @@ static void pq_rec_on(uint32_t k, uint32_t v)
         pq.any = 1;
         pq.commit++;
     }
-    if (pq_put(dq.cur, t | k << 19 | (1u + (v - 1u) * 14u / 126u) << 26 | PQ_NEW) < 0)   /* (velocity 1..15) */
+    if (pq_put(dq.cur, t | k << 19 | (1u + (v - 1u) * 14u / 126u) << 26 | PQ_NEW | (pq_glide ? PQ_GLIDE : 0u)) < 0)   /* (velocity
+                                              * 1..15) */
         return;
     if (dq_sw(p, t) > dt_pos)
         pq.skip[k] = (int32_t)t;             /* (ahead of the playhead: played already, live) */
@@ -569,13 +576,20 @@ static void pq_cc(uint32_t c, uint32_t v)    /* the sustain pedal, recorded as i
 static void pq_out(uint32_t st, uint32_t k, uint32_t v)   /* MIDI out on its instrument's channel (GLO MIDI CHANNELS) */
 {
     uint32_t lower = 0;
-    const uint32_t n = pq_p ? b3_unkey(k, &lower) : k;   /* (the organ's: its key code, its manual's channel) */
-    const uint32_t c = pq_p ? (lower ? l_ch(set.b3_lchan) : o_ch(set.b3_chan)) : set.rmi_chan, ch = c == CH_ALL ? 1u : c;
+    const uint32_t n = pq_p == PQ_ORGAN ? b3_unkey(k, &lower) : k;   /* (the organ's: its key code, its manual's channel) */
+    const uint32_t c = pq_p == PQ_ORGAN ? (lower ? l_ch(set.b3_lchan) : o_ch(set.b3_chan))
+                     : pq_p == PQ_BASS ? set.chan : set.rmi_chan, ch = c == CH_ALL ? 1u : c;
     if (ch && plat_midi_out_room(TO_USB | TO_BLE) >= 2u)
         plat_midi_send(st >> 4 | (st | (ch - 1u)) << 8 | n << 16 | v << 24, TO_USB | TO_BLE);
 }
-static void pq_sound(uint32_t k, uint32_t v)   /* a note on its instrument: the piano's (and ROUTE's), the organ's */
+static void bq_sound(uint32_t k, uint32_t v, int glide);
+static void pq_sound(uint32_t k, uint32_t v, int glide)   /* a note on its instrument: the piano's (and ROUTE's), the
+                                              * organ's, the bass's (glide: legato, the bass's) */
 {
+    if (pq_p == PQ_BASS) {
+        bq_sound(k, v, glide);
+        return;
+    }
 #if BS2_B3
     if (pq_p) {
         o_note(k, v);
@@ -589,11 +603,11 @@ static void pq_hush_m(uint32_t m)            /* what it sounds let go, of the mu
     uint32_t k;
     for (k = 0; k < 128u; k++)
         if ((pq.sound[k >> 5] >> (k & 31u) & 1u) && (pq_kbit(k) & m)) {
-            pq_sound(k, 0);
+            pq_sound(k, 0, 0);
             pq_out(0x80u, k, 0);
             pq.sound[k >> 5] &= ~(1u << (k & 31u));
         }
-    if (pq.ped && !pq_p)
+    if (pq.ped && pq_p == PQ_PIANO)
         rmi_cc(64, 0);
     pq.ped = 0;
 }
@@ -601,20 +615,20 @@ static void pq_hush(void) { pq_hush_m(3u); }   /* (all it sounds) */
 static void pq_play(uint32_t e)
 {
     const uint32_t k = PQ_K(e), b = 1u << (k & 31u);
-    if (e & PQ_PED) {
+    if (pq_ped(e)) {
         pq.ped = (uint8_t)(k & 1u);
-        if (!pq_p)                           /* (the piano's pedal; the organ has none) */
+        if (pq_p == PQ_PIANO)                /* (the piano's pedal; the organ has none) */
             rmi_cc(64, pq.ped ? 127u : 0u);
     } else if (PQ_V(e)) {
         if (pq.skip[k] == (int32_t)DQ_T(e)) {
             pq.skip[k] = -1;
             return;
         }
-        pq_sound(k, PQ_V(e) * 8u + 7u);
+        pq_sound(k, PQ_V(e) * 8u + 7u, (e & PQ_GLIDE) != 0u);
         pq_out(0x90u, k, PQ_V(e) * 8u + 7u);
         pq.sound[k >> 5] |= b;
     } else if (pq.sound[k >> 5] & b) {
-        pq_sound(k, 0);
+        pq_sound(k, 0, 0);
         pq_out(0x80u, k, 0);
         pq.sound[k >> 5] &= ~b;
     }
@@ -626,7 +640,7 @@ static void pq_erase_at(uint32_t g, uint32_t i)   /* a note erased (its key held
     pq_del(g, i);
     for (m = 0, j = i; m < pqm.n[g]; m++, j = j + 1u < pqm.n[g] ? j + 1u : 0u) {
         const uint32_t e = pqm.ev[pqm.start[g] + j];
-        if (!(e & PQ_PED) && !PQ_V(e) && PQ_K(e) == k) {
+        if (!pq_ped(e) && !PQ_V(e) && PQ_K(e) == k) {
             pq_del(g, j);
             return;
         }
@@ -727,7 +741,7 @@ static void pq_block1(void)
             const uint32_t e = pqm.ev[pqm.start[pq.pat] + pq.idx], k = PQ_K(e);
             if (dq_sw(p, DQ_T(e)) > dt_pos)
                 break;
-            if (pq.rec == PQR_ERASE && !(e & PQ_PED) && PQ_V(e) && (pq.held[k >> 5] >> (k & 31u) & 1u)) {
+            if (pq.rec == PQR_ERASE && !pq_ped(e) && PQ_V(e) && (pq.held[k >> 5] >> (k & 31u) & 1u)) {
                 pq_erase_at(pq.pat, pq.idx);
                 continue;
             }
@@ -972,6 +986,7 @@ static void dq_block(void)
 #define DS_NOBJ 3u
 #define PQ_NOBJ 4u
 _Static_assert(sizeof(pq_mem_t) <= PQ_NOBJ * PLAT_STORE_MAX, "the piano's parts fit their store objects");
+static const uint8_t PQ_OBJ[PQ_NPART] = {OBJ_PQ0, OBJ_OQ0, OBJ_BQ0};   /* (each part's first object) */
 static uint32_t dq_sum[DQ_NOBJ], ds_sum[DS_NOBJ], pq_sum[PQ_NPART][PQ_NOBJ];
 static uint32_t dq_hash(const uint8_t *s, uint32_t n)
 {
@@ -1092,7 +1107,7 @@ static void dq_init(void)
             dsong_clear(&dsm.s[i]);
     }
     for (pq_p = 0; pq_p < PQ_NPART; pq_p++) {   /* (each part: its objects, its own sums) */
-    if (!dq_load(&pqm, (uint32_t)sizeof pqm, pq_p ? OBJ_OQ0 : OBJ_PQ0, pq_sum[pq_p], PQ_NOBJ) || pqm.magic != PQ_MAGIC) {   /* (the piano's
+    if (!dq_load(&pqm, (uint32_t)sizeof pqm, PQ_OBJ[pq_p], pq_sum[pq_p], PQ_NOBJ) || pqm.magic != PQ_MAGIC) {   /* (the piano's
                                               * parts: none before them) */
         for (i = 0; i < PQ_NOBJ; i++)
             pq_sum[pq_p][i] = 0;
@@ -1126,7 +1141,8 @@ static int dq_save(void)                     /* 0: done (stopped: the main loop'
     dqm.tempo = dt.tempo;
     if (dq_store(&dqm, (uint32_t)sizeof dqm, OBJ_DQ0, dq_sum, DQ_NOBJ) || dq_store(&dsm, (uint32_t)sizeof dsm, OBJ_DS0, ds_sum, DS_NOBJ)
         || dq_store(&pqm_[0], (uint32_t)sizeof pqm_[0], OBJ_PQ0, pq_sum[0], PQ_NOBJ)
-        || dq_store(&pqm_[1], (uint32_t)sizeof pqm_[1], OBJ_OQ0, pq_sum[1], PQ_NOBJ))
+        || dq_store(&pqm_[1], (uint32_t)sizeof pqm_[1], OBJ_OQ0, pq_sum[1], PQ_NOBJ)
+        || dq_store(&pqm_[2], (uint32_t)sizeof pqm_[2], OBJ_BQ0, pq_sum[2], PQ_NOBJ))
         return 1;
     dq.dirty = 0;
     return 0;
