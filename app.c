@@ -118,6 +118,8 @@ typedef struct {
                                           * 64 the middle, 127 right */
     uint8_t mix_mute, mix_solo;          /* its keys: the strips muted, soloed (a bit each, by MX_*) */
     uint8_t mix_ceil;                    /* the limiter's ceiling (SELECT): (it - 127) / 10 dB, -12.7 to 0 */
+    uint8_t mix_drive[5];                /* each strip's DRIVE (SEL's third view), 0 clean .. 127: +20 dB into its preamp */
+    uint8_t mix_fb, mix_tone, mix_odrive;   /* the master's FEEDBACK (PRESET), its TONE, the output's DRIVE (MASTER view) */
 } settings_t;
 /* GLO RMI's ROUTE: the RMI's notes (its keys, its channel's) into the bass, as its keys; what the bass plays (its
  * keys, its arp, its sequencer) on the RMI too. One hop: a note routed is never routed again, nor sent out, so BOTH
@@ -150,6 +152,7 @@ static uint32_t ms_stamp(void) { return (plat_ms() - 1u) | 1u; }
 #define SET_V12_SIZE offsetof(settings_t, oswell)    /* the record before KEY SWELL */
 #define SET_V13_SIZE offsetof(settings_t, b3_noise)  /* the record before the organ's noises */
 #define SET_V14_SIZE offsetof(settings_t, mix_pan)   /* the record before MIX HOME */
+#define SET_V15_SIZE offsetof(settings_t, mix_drive) /* the record before its drives and FEEDBACK */
 enum { CH_OFF = 0, CH_ALL = 17 };
 enum { CLK_AUTO, CLK_INT, CLK_EXT, NCLK };   /* MIDI clock followed when it comes; never; always (none: stopped) */
 enum { VC_SOFT, VC_NORMAL, VC_HARD, VC_OFF, NVC };   /* (OFF last: a stored setting keeps its curve) */
@@ -719,7 +722,7 @@ static int store_save(uint32_t obj, const void *src, uint32_t len);   /* plat_st
 #include "bs2_prof.h"                     /* PROF_TIMING: the render timed in parts */
 #if PROF_TIMING
 volatile uint32_t prof2[6];
-static uint32_t prof_sum[18], prof_pk[18], prof_nb;   /* (and the first core's B in parts: the bass's modulation
+static uint32_t prof_sum[19], prof_pk[19], prof_nb;   /* (and the first core's B in parts: the bass's modulation
                                               * step (c), its oscillators and mixer (o), its filter (l), the rest of its
                                               * chain (a), the drums and the mix after it (d)) */
 #define PROF_V(k) do { const uint32_t t_ = plat_ticks24(); pv[k] += (t_ - pt) & 0xFFFFFFu, pt = t_; } while (0)
@@ -1579,7 +1582,6 @@ static inline float out_soft(float s)
 }
 /* MIX HOME (the mix, last): each strip's pan, mute and solo, ramped over a block; then the limiter, a look-ahead of
  * LIM_LA samples on both sides, its ceiling a hard one after it (out_soft's place) */
-enum { MX_BASS, MX_DRUMS, MX_PIANO, MX_ORGAN, MX_ECHO, NMX };
 static float mx_g[NMX][2];                   /* each strip's gains now, left and right (the block's aim at its end) */
 static void mx_aim(float a[NMX][2])          /* the strips' gains as MIX HOME sets them: muted 0, soloed alone; a pan
                                               * a balance (the middle each side whole, as before MIX HOME) */
@@ -1593,34 +1595,14 @@ static void mx_aim(float a[NMX][2])          /* the strips' gains as MIX HOME se
         a[c][1] = on ? fm_clampf(v * (1.0f / 63.0f), 0.0f, 1.0f) : 0.0f;
     }
 }
-#define LIM_LA 48u                           /* the limiter's look-ahead, samples (1.1 ms) */
-#define LIM_ATT 0.099f                       /* its gain's fall a sample (all but e^-5 of the way in LIM_LA) */
-#define LIM_REL 0.00038f                     /* its rise a sample (60 ms) */
-static float lim_d[2][LIM_LA], lim_g = 1.0f, lim_aim = 1.0f;
-static uint32_t lim_w, lim_hold;
-static float lim_ceil(void) { return OUT_FS * fm_exp2f(((float)set.mix_ceil - 127.0f) * (0.1f / 6.0206f)); }
-static inline void lim_step(float *l, float *r, float c)   /* a sample in, the one LIM_LA before it out, at the ceiling c */
+/* DRIVE's gains (mx_drv_t, bs2_fx.h): up to +20 dB into a soft clip that rounds off at 0.9 of full scale */
+static void mx_drv_set(mx_drv_t *d, uint32_t v)
 {
-    const float a = fm_fabsf(*l) > fm_fabsf(*r) ? fm_fabsf(*l) : fm_fabsf(*r), need = a > c ? c / a : 1.0f;
-    const uint32_t w = lim_w;
-    float x;
-    if (need <= lim_aim)                     /* (a peak coming: down to it before it's out, held while it passes) */
-        lim_aim = need, lim_hold = LIM_LA;
-    else if (lim_hold)
-        lim_hold--;
-    else
-    {
-        const float up = lim_aim + (1.0f - lim_aim) * LIM_REL;
-        lim_aim = up < need ? up : need;
-    }
-    lim_g += (lim_aim - lim_g) * (lim_aim < lim_g ? LIM_ATT : 0.02f);   /* (up: as its aim rises, LIM_REL) */
-    x = lim_d[0][w] * lim_g, lim_d[0][w] = *l, *l = fm_clampf(x, -c, c);
-    x = lim_d[1][w] * lim_g, lim_d[1][w] = *r, *r = fm_clampf(x, -c, c);
-    lim_w = w + 1u < LIM_LA ? w + 1u : 0u;
+    const float g = fm_db2lin((float)v * (20.0f / 127.0f));
+    d->in = v ? g / (0.9f * OUT_FS) : 0.0f, d->out = 0.9f * OUT_FS;
 }
-#ifdef PLAT_HOST
-static float mx_pk[2], lim_min = 1.0f;       /* (the tests': each side's peak out, the limiter's least gain, since read) */
-#endif
+#define FB_K 2.5f                            /* FEEDBACK's gain at full (the band's peak about 0.6: rings past about 64) */
+static float lim_ceil(void) { return OUT_FS * fm_exp2f(((float)set.mix_ceil - 127.0f) * (0.1f / 6.0206f)); }
 static uint32_t cpu2_q12;                    /* the second core's load, in 1/4096 of a block (cpu_meter) */
 static float mix_se[APP_BLOCK] PLAT_POOL;   /* a block's sends into the Space Echo (the bass's, the drums') till the RMI's */
 static float mix_bass[APP_BLOCK] PLAT_POOL;  /* the bass's alone, of mix_pre (the USB audio's channels: the drums apart) */
@@ -2062,7 +2044,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     if (c2 && plat_cpu2_wait() != 0)         /* (given up: the job dropped, so here) */
         c2_job(n), c2 = 0;
 #if PROF_TIMING
-    const uint32_t t_back = plat_ticks24();
+    uint32_t t_back = plat_ticks24();
 #endif
     cpu2_q12 = c2 ? (cpu2_q12 * 15u + (uint32_t)((float)c2_ticks * 4096.0f * BS2_RATE
                                              / ((float)n * (float)PLAT_TICKS_PER_US * 1e6f)) + 8u) / 16u
@@ -2087,41 +2069,35 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                                               * drums, the piano, the echo's return, the organ's left and right, after
                                               * MASTER as the master's; NULL while no computer records */
         int16_t *u = PLAT_USB_CH >= 4 ? plat_usb_ch(usb_off, &ur) : 0;
-        const float lc = lim_ceil(), inv = 1.0f / (float)n;
-        float aim[NMX][2], dm[NMX][2];
+        const float inv = 1.0f / (float)n;
+        float aim[NMX][2];
+        mx_par_t mp;
+        uint32_t uon = 0;
         mx_aim(aim);
-        for (i = 0; i < NMX; i++)
-            dm[i][0] = (aim[i][0] - mx_g[i][0]) * inv, dm[i][1] = (aim[i][1] - mx_g[i][1]) * inv;
-        for (i = 0; i < n; i++) {
+        for (i = 0; i < NMX; i++) {
+            mp.g[i][0] = mx_g[i][0], mp.g[i][1] = mx_g[i][1];
+            mp.dg[i][0] = (aim[i][0] - mx_g[i][0]) * inv, mp.dg[i][1] = (aim[i][1] - mx_g[i][1]) * inv;
+            mx_drv_set(&mp.dv[i], set.mix_drive[i]);
+        }
+        mx_drv_set(&mp.od, set.mix_odrive);
+        mp.fbk = (float)set.mix_fb * (FB_K / 127.0f);
+        mp.fch = 0.07f * fm_exp2f(((float)set.mix_tone - 64.0f) * (4.0f / 64.0f));   /* (about 500 Hz .. 8 kHz) */
+        mp.fcl = 0.125f * mp.fch;
+        mp.ceil = lim_ceil();
+        if (!set.mix_fb)                     /* (off: the loop empty, to start clean) */
+            mx_fb_clear();
+        for (i = 0; i < n; i++) {            /* the strips' sources, the USB audio's stems (the mix: mx_block, after) */
 #if BS2_B3
             const float gi = g0 + dg * (float)i, r = rmi_buf[i] * rv * gi, o = b3_mid[i] * ov * gi;   /* (the RMI's; the
                                               * organ's middle, its own part: its own sends) */
+            const float sd = b3_side[i] * ov * gi;   /* (the organ's sides: its Leslie in stereo) */
 #else
-            const float r = rmi_buf[i] * rv * (g0 + dg * (float)i), o = 0.0f;
+            const float r = rmi_buf[i] * rv * (g0 + dg * (float)i), o = 0.0f, sd = 0.0f;
 #endif
-            float e, ol, or_;
-            const float ret = fx_take(i, mix_send[i] + (r * RMI_SEND + o * B3_ROOM_SEND) * room_test, mix_se[i] + r * se_send_g[2] + o * se_send_g[3], &e),
-                        xb = mix_bass[i], xd = mix_pre[i] - xb, room = ret - e, fi = (float)i;
-#if BS2_B3
-            const float sd = b3_side[i] * ov * gi;   /* (the organ's sides: its Leslie in stereo, the speaker's sum the
-                                              * middle) */
-#else
-            const float sd = 0.0f;
-#endif
-#define MXG(c, k) (mx_g[c][k] + dm[c][k] * fi)
-            ol = MXG(MX_BASS, 0) * xb + MXG(MX_DRUMS, 0) * xd + MXG(MX_PIANO, 0) * r + MXG(MX_ORGAN, 0) * (o + sd)
-                 + MXG(MX_ECHO, 0) * e + room;
-            or_ = MXG(MX_BASS, 1) * xb + MXG(MX_DRUMS, 1) * xd + MXG(MX_PIANO, 1) * r + MXG(MX_ORGAN, 1) * (o - sd)
-                  + MXG(MX_ECHO, 1) * e + room;
-#undef MXG
-            lim_step(&ol, &or_, lc);
-            lr[2u * i] = (int32_t)ol;
-            lr[2u * i + 1u] = (int32_t)or_;
-#ifdef PLAT_HOST
-            mx_pk[0] = fm_fabsf(ol) > mx_pk[0] ? fm_fabsf(ol) : mx_pk[0];
-            mx_pk[1] = fm_fabsf(or_) > mx_pk[1] ? fm_fabsf(or_) : mx_pk[1];
-            lim_min = lim_g < lim_min ? lim_g : lim_min;
-#endif
+            float e;
+            const float ret = fx_take(i, mix_send[i] + (r * RMI_SEND + o * B3_ROOM_SEND) * room_test, mix_se[i] + r * se_send_g[2] + o * se_send_g[3], &e);
+            mx_src[MXS_BASS][i] = mix_bass[i], mx_src[MXS_DRUMS][i] = mix_pre[i] - mix_bass[i], mx_src[MXS_PIANO][i] = r;
+            mx_src[MXS_ORGL][i] = o + sd, mx_src[MXS_ORGR][i] = o - sd, mx_src[MXS_ECHO][i] = e, mx_src[MXS_ROOM][i] = ret - e;
             if (u && !ur)                    /* (the ring wrapped: from here) */
                 u = plat_usb_ch(usb_off + i, &ur);
             if (u) {
@@ -2129,22 +2105,43 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 u[2] = usb_s16(r), u[3] = usb_s16(e);
 #if BS2_B3
                 if (PLAT_USB_CH >= 6)        /* (the organ's, its Leslie's two sides) */
-                    u[4] = usb_s16(o + b3_side[i] * ov * gi), u[5] = usb_s16(o - b3_side[i] * ov * gi);
+                    u[4] = usb_s16(o + sd), u[5] = usb_s16(o - sd);
 #endif
 #ifdef PLAT_HOST
-                {                            /* (each channel's peak, the master's too: the tests' usbpk) */
+                {                            /* (each channel's peak: the tests' usbpk; the master's after the mix) */
                     uint32_t c;
-                    for (c = 0; c < 2u + (uint32_t)PLAT_USB_CH; c++) {
-                        const int32_t a = c < 2u ? lr[2u * i + c] / 256 : u[c - 2u] < 0 ? -u[c - 2u] : u[c - 2u];
+                    for (c = 2u; c < 2u + (uint32_t)PLAT_USB_CH; c++) {
+                        const int32_t a = u[c - 2u] < 0 ? -u[c - 2u] : u[c - 2u];
                         usb_pk[c] = a > usb_pk[c] ? a : usb_pk[c];
                         usb_ms[c] += (double)a * (double)a;
                     }
                     usb_msn++;
                 }
 #endif
+                uon = 1;
                 u += PLAT_USB_CH_STRIDE, ur--;
             }
         }
+#if PROF_TIMING
+        const uint32_t t_mx = plat_ticks24();   /* (F: the sources, the stems; M: the mix) */
+#endif
+        PLAT_FAR(mx_block)(lr, n, &mp);      /* (MIX HOME's: RAM code, bs2_fx.c) */
+#if PROF_TIMING
+        prof_add(18, (plat_ticks24() - t_mx) & 0xFFFFFFu, n);
+        t_back += (plat_ticks24() - t_mx) & 0xFFFFFFu;   /* (F without it) */
+#endif
+#ifdef PLAT_HOST
+        for (i = 0; uon && i < n; i++) {     /* (the master's peaks, as the computer records it) */
+            uint32_t c;
+            for (c = 0; c < 2u; c++) {
+                const int32_t a = (lr[2u * i + c] < 0 ? -lr[2u * i + c] : lr[2u * i + c]) / 256;
+                usb_pk[c] = a > usb_pk[c] ? a : usb_pk[c];
+                usb_ms[c] += (double)a * (double)a;
+            }
+        }
+#else
+        (void)uon;
+#endif
         fx_kept(n, g0, dg, woke);
         memcpy(mx_g, aim, sizeof mx_g);
     }
@@ -2247,6 +2244,7 @@ static void settings_defaults(settings_t *s)
     memset(s, 0, sizeof *s);                 /* (what isn't set below: 0, the volumes full, the spares clear) */
     memset(s->mix_pan, 64, sizeof s->mix_pan);   /* (MIX HOME: every strip in the middle, the ceiling -0.3 dB) */
     s->mix_ceil = 124;
+    s->mix_tone = 64;
     s->magic = SET_MAGIC;
     s->octave = 0;
     s->slot = 0;
@@ -2346,7 +2344,7 @@ _Static_assert(offsetof(patch_t, env_trig) == BANK_V10_PSIZE, "version 10's: 11'
 _Static_assert(offsetof(patch_t, lfo_delay) == BANK_V11_PSIZE, "version 11's: 12's without the LFOs' delay on");
 _Static_assert(offsetof(patch_t, ofm) == BANK_V12_PSIZE, "version 12's: 13's without Osc Filter Mod on");
 _Static_assert(sizeof(settings_t) <= PLAT_STORE_MAX, "the settings fit a store object");
-_Static_assert(sizeof(settings_t) == SET_V14_SIZE + 8u, "the settings end with no padding");
+_Static_assert(sizeof(settings_t) == SET_V15_SIZE + 8u, "the settings end with no padding");
 _Static_assert(offsetof(settings_t, mw_amt[3]) < 256u, "every setting a param_t's offset (a byte) reaches");
 static bank_t bank[NBANKP] PLAT_POOL;
 #define BANK_P(s) (bank[(s) / NPSLOT].p[(s) % NPSLOT])   /* slot s's patch */
@@ -2639,7 +2637,7 @@ static struct {
     uint8_t olower;                      /* the organ's manual the FM-1's keys play and its pages edit: 1 the lower
                                           * (SEL held) */
     uint8_t mix, mview;                  /* MIX HOME's mode (HOME on the echo's HOME): the keys its mutes and solos;
-                                          * its view, 0 LEVELS, 1 PAN (SEL) */
+                                          * its view (SEL), MV_* */
     uint8_t se;                          /* the Space Echo's (HOME on the RMI's): HOME its page, the keys the RMI's still
                                           * (rmi stays set: an effect has no keys of its own) */
     uint32_t rkeys;                      /* the keys sounding the RMI (their release its too) */
@@ -5169,7 +5167,7 @@ static const char *btn_hint(uint32_t k)      /* button k's, pressed on this page
                : k == B_PLAY ? "PLAY tap: This manual's part on/off, hold: Undo" : k == B_SEQ ? "SEQ hold: Clear this manual's part"
                : k == B_SAVE ? "Save: PRESET picks where" : k == B_HOME ? "Organ Home" : 0;
     if (own && ui.page == PG_MHOME && k != B_GLO)   /* (MIX HOME's: mix_button) */
-        return k == B_SEL ? "SEL tap: Levels / Pan" : k == B_HOME ? "Mix Home" : k == B_SAVE ? "Mix keeps itself"
+        return k == B_SEL ? "SEL tap: Levels, Pan, Drive, Master" : k == B_HOME ? "Mix Home" : k == B_SAVE ? "Mix keeps itself"
                : "Unused here, keys: mute / solo";
     if (own && k != B_REC && ui.se && (SE_PAGE(ui.page) || ui.page < PG_HOME))   /* (the Space Echo's: its panels,
                                               * se_button) */
@@ -6687,12 +6685,12 @@ static void input(void)
                                               * second's, "c o l a d" B's, each now/most % of a block */
         static uint32_t at;
         if (plat_ms() - at >= 2000u && prof_nb) {
-            static const char K[18] = {'P', 'B', 'W', 'F', 'R', 'O', 'X', 'c', 'v', 'l', 'a', 'd', 'g', 's', 'L', 't', 'p', 'r'};
-            static const uint8_t LN[18] = {0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5};   /* (each line 23 characters at most) */
-            char t[6][24], *q;
+            static const char K[19] = {'P', 'B', 'W', 'F', 'R', 'O', 'X', 'c', 'v', 'l', 'a', 'd', 'g', 's', 'L', 't', 'p', 'r', 'M'};
+            static const uint8_t LN[19] = {0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6};   /* (each line 23 characters at most) */
+            char t[7][24], *q;
             uint32_t k;
             at = plat_ms();
-            for (k = 0; k < 18u; k++) {
+            for (k = 0; k < 19u; k++) {
                 const int first = !k || LN[k] != LN[k - 1u];
                 q = t[LN[k]] + (first ? 0 : __builtin_strlen(t[LN[k]]));
                 if (first)
@@ -6708,6 +6706,7 @@ static void input(void)
             app_say(t[0], t[1]);
             app_say(t[2], t[3]);
             app_say(t[4], t[5]);
+            app_say(t[6], "");
         }
     }
 #endif
@@ -8262,6 +8261,10 @@ static void svoice_draw(void)
  * volume, its HOME's SELECT) or, SEL, their pans; SELECT the limiter's ceiling. Its keys: F3 G3 A3 B3 C4 mute the
  * strips, an octave up solo them (KEYBOARD LOCK held: the keys the locked instrument's) */
 static const char *const MX_NAME[NMX] = {"BASS", "DRUMS", "PIANO", "ORGAN", "ECHO"};
+enum { MV_LEVELS, MV_PAN, MV_DRIVE, MV_MASTER, NMV };   /* its views, SEL round them */
+static const char *const MV_NAME[NMV] = {"LEVELS", "PAN", "DRIVE", "MASTER"};
+static const char *const MM_NAME[3] = {"FEEDBACK", "TONE", "DRIVE"};   /* MASTER's K2 .. K4 */
+static uint8_t *mm_ref(uint32_t j) { return j == 0u ? &set.mix_fb : j == 1u ? &set.mix_tone : &set.mix_odrive; }
 static const uint8_t MX_ENC[NMX] = {EN_K1, EN_K2, EN_K3, EN_K4, EN_ALGO}, MX_KEY[NMX] = {0, 2, 4, 6, 7};
 static uint32_t mx_level(uint32_t c)
 {
@@ -8305,16 +8308,30 @@ static int mix_knob(uint32_t k, int32_t e)
         app_say("LIMITER CEILING", t);
         return 0;
     }
+    if (k == EN_PRESET || (ui.mview == MV_MASTER && k >= EN_K2)) {   /* (FEEDBACK, on every view; TONE, DRIVE) */
+        const uint32_t j = k == EN_PRESET ? 0u : k - EN_K2;
+        uint8_t *v = mm_ref(j);
+        *v = (uint8_t)clamp((int32_t)*v + e, 0, 127);
+        int_text(*v, t);
+        n[0] = 0;
+        text_cat(n, j == 2u ? "OUTPUT DRIVE" : MM_NAME[j]);
+        app_say(n, t);
+        return 0;
+    }
     for (c = 0; c < NMX && MX_ENC[c] != k; c++)
         ;
-    if (c == NMX)
+    if (c == NMX || ui.mview == MV_MASTER)
         return 0;
     n[0] = 0;
     text_cat(n, MX_NAME[c]);
-    if (ui.mview) {
+    if (ui.mview == MV_PAN) {
         set.mix_pan[c] = (uint8_t)clamp((int32_t)set.mix_pan[c] + e, 0, 127);
         mx_pan_text(set.mix_pan[c], t);
         text_cat(n, " PAN");
+    } else if (ui.mview == MV_DRIVE) {
+        set.mix_drive[c] = (uint8_t)clamp((int32_t)set.mix_drive[c] + e, 0, 127);
+        int_text(set.mix_drive[c], t);
+        text_cat(n, " DRIVE");
     } else {
         mx_level_set(c, (int32_t)mx_level(c) + e);
         int_text((int32_t)mx_level(c), t);
@@ -8345,13 +8362,13 @@ static void mix_key(uint32_t k)
 static void mix_button(uint32_t k)
 {
     if (k == B_SEL) {
-        ui.mview = (uint8_t)!ui.mview;
-        app_say("MIX", ui.mview ? "PAN" : "LEVELS");
+        ui.mview = (uint8_t)((ui.mview + 1u) % NMV);
+        app_say("MIX", MV_NAME[ui.mview]);
         ui.redraw = 1;
     } else if (k == B_SAVE)
         app_say("MIX", "KEEPS ITSELF");
     else
-        app_say("MIX", "SEL: LEVELS OR PAN");
+        app_say("MIX", "SEL: ITS VIEWS");
 }
 static uint32_t mix_lights(void)             /* its keys lit: a strip's mute key while it plays, its solo key while soloed */
 {
@@ -8367,7 +8384,7 @@ static void mix_draw(void)
     const uint32_t solo = set.mix_solo & 31u;
     const float gr = lim_g < 0.999f ? -6.0206f * fm_log2f(lim_g) : 0.0f;
     cv_rect(0, 0, 240, TALL_H, P_BG);
-    cv_text(cv_text(10, 8, &FONT_B, "MIX", P_SILK) + 8, 8, &FONT_B, ui.mview ? "PAN" : "LEVELS", P_BAR);
+    cv_text(cv_text(10, 8, &FONT_B, "MIX", P_SILK) + 8, 8, &FONT_B, MV_NAME[ui.mview], P_BAR);
     cv_rect(10, 27, 116, 2, P_BAR);
     t[0] = 0;
     text_cat(t, "CEILING ");
@@ -8385,23 +8402,36 @@ static void mix_draw(void)
     } else
         text_cat(t, "--");
     cv_text(232 - text_w(&FONT_T, t), 20, &FONT_T, t, gr >= 0.05f ? P_CYAN : grey(150));
+    if (ui.mview == MV_MASTER) {             /* (the master's: FEEDBACK, TONE, DRIVE on K2 .. K4, the last three) */
+        for (c = 0; c < 3u; c++) {
+            const int32_t cx = 74 + (int32_t)c * 46;
+            const uint32_t k = EN_K2 + c, lit = knob_lit(k) || (!c && knob_lit(EN_PRESET));
+            cv_text(cx - text_w(&FONT_T, MM_NAME[c]) / 2, 40, &FONT_T, MM_NAME[c], P_SILK);
+            bs2_knob(cx, 78, 16, *mm_ref(c), 127, lit ? KF_LIT : 0u);
+            int_text(*mm_ref(c), t);
+            cv_text(cx - text_w(&FONT_T, t) / 2, 104, &FONT_T, t, lit ? P_CYAN : P_SILK);
+            tag(cx, 78, k);
+        }
+        cv_text(10, 124, &FONT_T, "PRESET: FEEDBACK ON EVERY VIEW", grey(150));
+        return;
+    }
     for (c = 0; c < NMX; c++) {
         const int32_t x = 8 + (int32_t)c * 46, cx = x + 20;
         const int on = solo ? (int)(solo >> c & 1u) : !(set.mix_mute >> c & 1u);
         const uint16_t ink = on ? P_SILK : grey(90);
-        const int32_t lv = (int32_t)mx_level(c), y = 116 - lv * 44 / 127;
+        const int32_t lv = ui.mview == MV_DRIVE ? (int32_t)set.mix_drive[c] : (int32_t)mx_level(c), y = 116 - lv * 44 / 127;
         cv_text(cx - text_w(&FONT_T, MX_NAME[c]) / 2, 30, &FONT_T, MX_NAME[c], ink);
-        bs2_knob(cx, 57, 9, set.mix_pan[c], 127, ui.mview && knob_lit(MX_ENC[c]) ? KF_LIT : 0u);
+        bs2_knob(cx, 57, 9, set.mix_pan[c], 127, ui.mview == MV_PAN && knob_lit(MX_ENC[c]) ? KF_LIT : 0u);
         cv_rect(cx - 2, 70, 4, 50, grey(60));
-        cv_rect(cx - 9, y, 18, 6, !ui.mview && knob_lit(MX_ENC[c]) ? P_CYAN : ink);
-        if (ui.mview)
+        cv_rect(cx - 9, y, 18, 6, ui.mview != MV_PAN && knob_lit(MX_ENC[c]) ? P_CYAN : ui.mview == MV_DRIVE ? P_LEDON : ink);
+        if (ui.mview == MV_PAN)
             mx_pan_text(set.mix_pan[c], t);
         else
             int_text(lv, t);
         cv_text(cx - text_w(&FONT_T, t) / 2, 124, &FONT_T, t, ink);
         cv_text(x + 8, 135, &FONT_T, "M", set.mix_mute >> c & 1u ? P_LEDON : grey(70));
         cv_text(x + 26, 135, &FONT_T, "S", solo >> c & 1u ? P_CYAN : grey(70));
-        tag(cx, ui.mview ? 57 : 95, MX_ENC[c]);
+        tag(cx, ui.mview == MV_PAN ? 57 : 95, MX_ENC[c]);
     }
 }
 static void shome_draw(void)

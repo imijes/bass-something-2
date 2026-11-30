@@ -76,6 +76,48 @@ key 14 down 100
 wait 30
 key 14 up
 said DRUMS SOLO OFF
+# DRIVE (SEL's third view): the bass's preamp at full, a note out louder (a small signal half the boost up)
+tap SEL
+wait 30
+said MIX DRIVE
+spin K1 127
+wait 30
+said BASS DRIVE 127
+expect mix_pkr >-1
+midi 90 30 7F
+wait 300
+expect mix_pkr >100
+midi 80 30 00
+wait 600
+spin K1 -127
+wait 30
+# FEEDBACK (PRESET): low, nothing of its own; near full, it rings by itself with nothing playing; off, silent again
+turn PRESET 40
+wait 30
+said FEEDBACK 40
+wait 1500
+expect mix_pkr >-1
+wait 500
+expect mix_pkr <2
+spin PRESET 127
+wait 30
+said FEEDBACK 127
+wait 3000
+expect mix_pkr >-1
+wait 500
+expect mix_pkr >50
+expect mix_pkl >50
+spin PRESET -127
+wait 300
+expect mix_pkr >-1
+wait 300
+expect mix_pkr <2
+tap SEL
+wait 30
+said MIX MASTER
+tap SEL
+wait 30
+said MIX LEVELS
 # the limiter: the ceiling down (SELECT), the bass held under it
 spin SELECT -127
 wait 30

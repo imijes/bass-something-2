@@ -95,6 +95,29 @@ typedef struct {
 } fxq_t;
 extern fxq_t fxq;
 
+/* MIX HOME's master (app.c gathers the strips' sources, a block; this mixes them): each strip's drive and its gains,
+ * left and right, ramped across the block; FEEDBACK; the output's drive; the limiter last (mx_block: RAM code, -O2) */
+enum { MX_BASS, MX_DRUMS, MX_PIANO, MX_ORGAN, MX_ECHO, NMX };
+enum { MXS_BASS, MXS_DRUMS, MXS_PIANO, MXS_ORGL, MXS_ORGR, MXS_ECHO, MXS_ROOM, NMXS };   /* (the sources: the organ's two sides,
+                                              * the room's return, a strip of none) */
+#define MX_FS 8300000.0f                     /* full scale (app.c's OUT_FS) */
+typedef struct {
+    float in, out;                           /* a drive: the gain into its clip (0: none), the clip's knee out */
+} mx_drv_t;
+typedef struct {
+    float g[NMX][2], dg[NMX][2];             /* the strips' gains at the block's start, left and right; their step a sample */
+    mx_drv_t dv[NMX], od;                    /* the strips' drives, the output's */
+    float fbk, fch, fcl;                     /* FEEDBACK: its gain (0: off), its band's two one-poles' steps */
+    float ceil;                              /* the limiter's ceiling */
+} mx_par_t;
+extern float mx_src[NMXS][APP_BLOCK];
+extern volatile float lim_g;                 /* the limiter's gain now (MIX HOME shows it) */
+#ifdef PLAT_HOST
+extern float mx_pk[2], lim_min;              /* (the tests': each side's peak out, the limiter's least gain, since read) */
+#endif
+void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p);
+void mx_fb_clear(void);                      /* FEEDBACK's loop emptied (off) */
+
 void fx_init(void);
 void fx_room_set(float rt, float damp, float in_k, float wet);   /* DRUM ROOM's */
 void fx_job(void);                           /* the second core's (through PLAT_FAR: RAM code) */

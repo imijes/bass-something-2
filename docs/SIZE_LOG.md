@@ -270,3 +270,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-11-30 | 0e2aae2+ | CLOCK OUT from the 10 kHz tick (plat_midi_rt); saves' erases sliced | 532,276 | +932 | 49,288 | 81,292 | +80 | 17,012 | 316,604 |
 | 2026-11-30 | b1eef9f+ | v0.9.5: release | 532,276 | +0 | 49,288 | 81,292 | +0 | 17,012 | 316,604 |
 | 2026-11-30 | 1f775d5+ | MIX HOME phase 1: strips (level, pan, mute, solo), look-ahead limiter | 535,604 | +3,328 | 45,960 | 81,740 | +448 | 16,564 | 316,632 |
+| 2026-11-30 | 2df066a+ | MIX HOME phase 2: strip and output DRIVE, FEEDBACK + TONE; the mix in RAM (mx_block), fast path, block limiter | 537,876 | +2,272 | 43,688 | 82,392 | +652 | 15,912 | 320,240 |

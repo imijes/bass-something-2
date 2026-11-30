@@ -158,3 +158,116 @@ int fx_awake(void)                           /* the room still sounding (the mai
 {
     return fx.idle < FX_IDLE;
 }
+
+/* MIX HOME's master (bs2_fx.h). FEEDBACK: the mix out fed back into itself, as the Bestie's channel 3 normalled to its
+ * output: the last sample out through a band-pass (two one-poles' difference, TONE its place: the howl's pitch), its
+ * gain, an asymmetric clip whose bias sags with what passes (the pumping, near the top), added to the next. Below about
+ * 12 o'clock more gain and grit; past it, it rings by itself; loud hits choke it (one clip for all). A whisper of noise
+ * starts it from silence, as a circuit's would. The limiter: a block late (LIM_D), its gain planned per block, its ceiling
+ * a hard one after it */
+#define FB_SAG 0.9f                          /* the bias's sag by the loop's level */
+#define FB_SAG_C 0.0008f                     /* (its follower, about 30 ms; the bias it sets taken a block at a time) */
+#define LIM_D APP_BLOCK                      /* the limiter's look-ahead: a block (2.9 ms) */
+#define LIM_REL 0.00038f                     /* its rise a sample (60 ms) */
+float mx_src[NMXS][APP_BLOCK] PLAT_POOL;
+volatile float lim_g = 1.0f;
+#ifdef PLAT_HOST
+float mx_pk[2], lim_min = 1.0f;
+#endif
+static float fb_lh[2], fb_ll[2], fb_z[2], fb_env, lim_d[2][LIM_D], lim_pk;
+static uint32_t fb_rng = 1u, lim_w;
+void mx_fb_clear(void) { fb_z[0] = fb_z[1] = fb_lh[0] = fb_lh[1] = fb_ll[0] = fb_ll[1] = fb_env = 0.0f; }
+FX_IN float mx_sat(float x)                 /* a soft clip, tanh's kind for colour, no divide: x - 4/27 x^3 (tanh's slope
+                                              * at 0), flat at +-1.5 (its knee a little firmer than tanh's) */
+{
+    return x >= 1.5f ? 1.0f : x <= -1.5f ? -1.0f : x * (1.0f - 0.148148f * x * x);
+}
+FX_HOT __attribute__((noinline)) static float mx_clip(const mx_drv_t *d, float x) { return d->out * mx_sat(x * d->in); }
+FX_IN float mx_drv(const mx_drv_t *d, float x) { return d->in > 0.0f ? mx_clip(d, x) : x; }   /* (one clip's code for all
+                                              * nine: the RAM code's room) */
+FX_HOT __attribute__((noinline)) static float fb_step(float x, uint32_t j, float k, float ch, float cl, float bias,
+                                                     float tb)   /* (bias: the sag's, tb its clip's; a block's) */
+{
+    const float v = fb_z[j];
+    float w;
+    fb_lh[j] += (v - fb_lh[j]) * ch;
+    fb_ll[j] += (v - fb_ll[j]) * cl;
+    w = mx_sat((fb_lh[j] - fb_ll[j]) * k * (2.0f / MX_FS) + bias) - tb;
+    if (!j)
+        fb_env += (fm_fabsf(w) - fb_env) * FB_SAG_C;
+    fb_rng = fb_rng * 1664525u + 1013904223u;
+    fb_z[j] = x + w * (0.5f * MX_FS) + (float)(int32_t)fb_rng * (MX_FS * 1e-7f / 2147483648.0f);
+    return fb_z[j];
+}
+FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
+{
+    float gl[NMX], gr[NMX], dl[NMX], dr[NMX], pk = 0.0f, g = lim_g, t, dg;
+    float *const ol = mx_src[MXS_ORGL], *const or_ = mx_src[MXS_ORGR];   /* (the mix, left and right, over the organ's
+                                              * sides as it goes) */
+    const float fbk = p->fbk, ch = p->fch, cl = p->fcl, c = p->ceil, bias = FB_SAG * fb_env, tb = mx_sat(bias);
+    uint32_t i, k, w = lim_w, ramp = 0, drv = 0, odrv = p->od.in > 0.0f, unity = 1;
+    for (k = 0; k < NMX; k++) {
+        gl[k] = p->g[k][0], gr[k] = p->g[k][1], dl[k] = p->dg[k][0], dr[k] = p->dg[k][1];
+        ramp |= dl[k] != 0.0f || dr[k] != 0.0f;
+        drv |= p->dv[k].in > 0.0f;
+        unity &= gl[k] == 1.0f && gr[k] == 1.0f;
+    }
+    unity &= !ramp && !drv;                  /* (the output's drive apart: after the sum) */
+    for (i = 0; i < n; i++) {                /* the mix: at MIX HOME's defaults (every strip whole, each side; no drive)
+                                              * the sum alone, as before it */
+        float xb = mx_src[MXS_BASS][i], xd = mx_src[MXS_DRUMS][i], xr = mx_src[MXS_PIANO][i], xe = mx_src[MXS_ECHO][i],
+              xol = ol[i], xor = or_[i], l, r, a;
+        const float room = mx_src[MXS_ROOM][i];
+        if (unity) {
+            const float m = xb + xd + xr + xe + room;
+            l = m + xol, r = m + xor;
+        } else {
+            if (drv) {                       /* (a drive up somewhere: each strip through its own) */
+                xb = mx_drv(&p->dv[MX_BASS], xb), xd = mx_drv(&p->dv[MX_DRUMS], xd), xr = mx_drv(&p->dv[MX_PIANO], xr);
+                xe = mx_drv(&p->dv[MX_ECHO], xe), xol = mx_drv(&p->dv[MX_ORGAN], xol), xor = mx_drv(&p->dv[MX_ORGAN], xor);
+            }
+            l = gl[MX_BASS] * xb + gl[MX_DRUMS] * xd + gl[MX_PIANO] * xr + gl[MX_ORGAN] * xol + gl[MX_ECHO] * xe + room;
+            r = gr[MX_BASS] * xb + gr[MX_DRUMS] * xd + gr[MX_PIANO] * xr + gr[MX_ORGAN] * xor + gr[MX_ECHO] * xe + room;
+            if (ramp)                        /* (a pan, a level, a mute moving: this block only) */
+                for (k = 0; k < NMX; k++)
+                    gl[k] += dl[k], gr[k] += dr[k];
+        }
+        if (fbk > 0.0f)
+            l = fb_step(l, 0, fbk, ch, cl, bias, tb), r = fb_step(r, 1, fbk, ch, cl, bias, tb);
+        if (odrv)
+            l = mx_clip(&p->od, l), r = mx_clip(&p->od, r);
+        a = fm_fabsf(l) > fm_fabsf(r) ? fm_fabsf(l) : fm_fabsf(r);
+        pk = a > pk ? a : pk;
+        ol[i] = l, or_[i] = r;
+    }
+    /* the limiter: the block out a block late (LIM_D), its gain planned from its own peak and the next block's (the
+     * one just mixed): down to them before either is out, back up slowly; at 1 with nothing over, a copy */
+    t = lim_pk > pk ? lim_pk : pk;
+    t = t > c ? c / t : 1.0f;
+    if (t > g)                               /* (up: LIM_REL's pace, a block's worth) */
+        t = g + (t - g) * ((float)n * LIM_REL);
+    dg = (t - g) / (float)n;
+    if (g >= 1.0f && t >= 1.0f)
+        for (i = 0; i < n; i++) {
+            const float x0 = lim_d[0][w], x1 = lim_d[1][w];
+            lim_d[0][w] = ol[i], lim_d[1][w] = or_[i];
+            w = w + 1u < LIM_D ? w + 1u : 0u;
+            lr[2u * i] = (int32_t)x0, lr[2u * i + 1u] = (int32_t)x1;
+        }
+    else
+        for (i = 0; i < n; i++) {
+            const float x0 = fm_clampf(lim_d[0][w] * g, -c, c), x1 = fm_clampf(lim_d[1][w] * g, -c, c);
+            lim_d[0][w] = ol[i], lim_d[1][w] = or_[i];
+            w = w + 1u < LIM_D ? w + 1u : 0u;
+            g += dg;
+            lr[2u * i] = (int32_t)x0, lr[2u * i + 1u] = (int32_t)x1;
+        }
+#ifdef PLAT_HOST
+    for (i = 0; i < n; i++) {
+        const float x0 = fm_fabsf((float)lr[2u * i]), x1 = fm_fabsf((float)lr[2u * i + 1u]);
+        mx_pk[0] = x0 > mx_pk[0] ? x0 : mx_pk[0], mx_pk[1] = x1 > mx_pk[1] ? x1 : mx_pk[1];
+    }
+    lim_min = t < lim_min ? t : lim_min;
+#endif
+    lim_g = t, lim_pk = pk, lim_w = w;
+}
