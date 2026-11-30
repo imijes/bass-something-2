@@ -265,3 +265,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-11-18 | 6ae87d6+ | GLO KEYS velocity OFF | 531,268 | +16 | 50,296 | 80,412 | +0 | 17,892 | 299,172 |
 | 2026-11-18 | fe88df6+ | restore ignores echo tails; echo default mode 7 | 531,284 | +16 | 50,280 | 80,412 | +0 | 17,892 | 299,172 |
 | 2026-11-18 | 21a6dc2+ | v0.9.4: organ rotor wind not playing; STOP FIRST says why | 531,688 | +404 | 49,876 | 80,412 | +0 | 17,892 | 299,172 |
+| 2026-11-30 | 4c8a82f+ | fm1-base 0a31f39 + felucca-bsp 7a9d4da (upstream update) | 529,764 | -1,924 | 51,800 | 80,988 | +576 | 17,316 | 299,172 |

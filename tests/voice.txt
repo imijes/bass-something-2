@@ -615,7 +615,8 @@ expect seq4 51
 expect lvl_ext 0
 # Ext (SUB OSC + MIXER, K3 to Ext, K4 its level): the computer's USB audio through the mixer, the filter and the amp: silent
 # with no note (the amp closed), heard while one plays, alone (the oscillators, the sub, the noise down; the tone at
-# half of full level, 6 dB under an oscillator at full); at 0, none
+# half of full level, 6 dB under an oscillator at full); at 0, none through the synth: the computer's audio
+# then plays straight through after MASTER (about -18 dB here), the same with a note as without
 bank_init
 reboot
 wait 600
@@ -629,18 +630,22 @@ spin ALGO -127
 turn K3 2
 wait 30
 expect lvl_ext 0
-usbtone 220
+# (usbtone220.wav: a 220 Hz sine at half of full level, 1.2 s; the simulator reads it from its output folder, so copy
+# bs2/tests/usbtone220.wav there first)
+usb_play usbtone220.wav
 wait 100
 midi 90 30 7F
 wait 300
 peakreset
 wait 200
-expect peak_db_max -80
+expect peak_db_min -19
+expect peak_db_max -17
 midi 80 30 00
 wait 400
 spin K4 127
 wait 30
 expect lvl_ext 127
+usb_play usbtone220.wav
 wait 100
 peakreset
 wait 300
@@ -653,7 +658,7 @@ expect peak_db_min -48
 expect peak_db_max -0.5
 midi 80 30 00
 wait 400
-usbtone 0
+usb_play off
 # ENVELOPES: Env Select (SELECT) at Amp+Mod: a fader sets both envelopes, to the amp envelope's; up one, Mod. ENV
 # leaves it as it is: the triggering, the mods, the envelopes again
 tap ENV

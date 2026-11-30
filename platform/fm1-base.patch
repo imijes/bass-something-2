@@ -1,61 +1,140 @@
+diff --git a/bt/ble/ble_hw.h b/bt/ble/ble_hw.h
+index f3301bd..82e0fab 100644
+--- a/bt/ble/ble_hw.h
++++ b/bt/ble/ble_hw.h
+@@ -73,6 +73,9 @@ struct ble_hw_conn {
+ BLE_API void ble_hw_conn_start(const struct ble_hw_conn *c);
+ /* leave the connection now (the engine stops; no more ble_ll_hw_* calls for it) */
+ BLE_API void ble_hw_conn_stop(void);
++/* the link's signal: the engine's RSSI word (HW §3 RSSI2, as ble_scan.h's) of the last good packet heard on the
++ * connection (empty and repeated ones too, so every event), 0: none since ble_hw_conn_start */
++BLE_API uint16_t ble_hw_conn_rssi(void);
+ 
+ /* (as master, HW §21.4: the same call; the driver writes the master's values at instant - 1) */
+ struct ble_hw_conn_upd {
+diff --git a/bt/ble/ble_hw_stub.c b/bt/ble/ble_hw_stub.c
+index 09a2887..e7294a5 100644
+--- a/bt/ble/ble_hw_stub.c
++++ b/bt/ble/ble_hw_stub.c
+@@ -7,6 +7,7 @@
+ BLE_API void ble_hw_adv_start(const struct ble_hw_adv *a) { (void)a; }
+ BLE_API void ble_hw_adv_stop(void) {}
+ BLE_API void ble_hw_conn_start(const struct ble_hw_conn *c) { (void)c; }
++BLE_API uint16_t ble_hw_conn_rssi(void) { return 0; }
+ BLE_API void ble_hw_conn_stop(void) {}
+ BLE_API void ble_hw_conn_update(const struct ble_hw_conn_upd *u) { (void)u; }
+ BLE_API void ble_hw_chmap_update(const uint8_t chm[5], uint16_t instant)
+diff --git a/bt/ble/ble_hw_wl82.c b/bt/ble/ble_hw_wl82.c
+index b51d3cd..d20d51c 100644
+--- a/bt/ble/ble_hw_wl82.c
++++ b/bt/ble/ble_hw_wl82.c
+@@ -158,6 +158,8 @@ struct ble_hw_stats {
+     uint32_t events, rx, rx_repeat, rx_error, tx, acked, connects, late_instant, isr_max_ticks;
+ };
+ static struct ble_hw_stats ble_hw_stat;
++static volatile uint16_t hw_conn_rssi;                     /* ble_hw_conn_rssi: the last good packet's RSSI word */
++BLE_API uint16_t ble_hw_conn_rssi(void) { return hw_conn_rssi; }
+ 
+ /* ------------------------------------------------------------------------------- diagnostics (blell) --- */
+ 
+@@ -500,6 +502,7 @@ BLE_API void ble_hw_adv_stop(void)
+ BLE_API void ble_hw_conn_start(const struct ble_hw_conn *c)
+ {
+     uint16_t h0;
++    hw_conn_rssi = 0;                                      /* (a new link: no reading yet) */
+     cb_rfprio(28u);                                        /* 1 */
+     CB->anchor = 0x8000u;
+     CB->txtog &= (uint16_t)~2u;
+@@ -953,7 +956,10 @@ static void hw_rx_service(void)
+                                                             * supervision timer resets on nothing else (Core Vol 6
+                                                             * Part B 4.5.2); CRC-failed receptions kept a switched-off
+                                                             * central's link CONNECTED for ever */
++        {
+             drv.rx_seen = drv.rx_any = 1;
++            hw_conn_rssi = CB->rssi[2];                    /* (its signal, as a scan report's: ble_hw_conn_rssi) */
++        }
+         if (!hwd.first_rx) {                               /* (diagnostics) the first packet of this connection */
+             hwd.first_rx = 1;
+             BLE_DG(ble_dg.first_rx_us = (fm1_ticks() - hwd.conn_t0) / FM1_TICKS_PER_US);
+diff --git a/bt/br/bt_page.c b/bt/br/bt_page.c
+index 9ac0298..0b1b280 100644
+--- a/bt/br/bt_page.c
++++ b/bt/br/bt_page.c
+@@ -70,6 +70,7 @@ static struct {
+     uint8_t afh_map[10], afh_on;                   /* the hop set (79 bits, all at a new link), AFH wanted (a switch
+                                                     * under way: bt_ltx.c blt.afh_state) */
+ } bp;
++static volatile uint32_t bp_rssi;                  /* the RSSI readback (BR §10.3) at the link's last good packet, 0: none */
+ #define BP_CH_SEC 30u                              /* the channel assessment's window, s (~2 answers a channel a second) */
+ /* the audio packets (bt_acl.c ba_media_send, from the audio interrupt): whole L2CAP frames, each one DH5 (or DH3 / DH1
+  * when shorter), never cut; IRQ 40 sends them after the LMP and L2CAP signalling (bt_ltx.c blt_fill) */
+@@ -256,6 +257,7 @@ static void bp_conn_enter(void)                    /* BR §8.3 sub-state 2 -> th
+         f->linkcntl[i] |= 1u << 14;
+     }
+     bti.mode = BTI_M_CONN;
++    bp_rssi = 0;
+ #if FELUCCA_BT_AUDIO
+     for (i = 0; i < 2u; i++)
+         f->linkcntl[i] &= (uint16_t)~(1u << 7 | 1u << 15);   /* (a new link: no encryption until it is started) */
+@@ -379,6 +381,7 @@ static void bp_conn_rx(void)                       /* a packet in the connection
+             bp.good++;
+             bp_good_note(f);
+             bp.last_good_ms = fm1_ms;
++            bp_rssi = fm1_br_agc3() & 0x3FFFu;
+             if (FELUCCA_BT_DIAG) {
+                 uint32_t b = f->rxbit & 0x3FFu;
+                 bp.rb_sum += b;
+diff --git a/device/bt_own.c b/device/bt_own.c
+index 5ea4f42..aab1234 100644
+--- a/device/bt_own.c
++++ b/device/bt_own.c
+@@ -421,7 +421,19 @@ static void ble_poll(void)
+ int plat_ble_state(void) { return ble_off ? BLE_OFF : ble_state; }
+ int plat_ble_radio(void) { return ble_state; }   /* (switched off or not: the radio stays up, WiFi's start reads it) */
+ int plat_ble_connected(void) { return !ble_off && ble_state == BLE_READY && ble_midi_peripheral_connected(); }
+-int plat_ble_rssi(int link) { (void)link; return 0; }   /* (not yet: the own controller keeps no link's reading) */
++/* the link's signal, from the engine's RSSI word of its last good packet (ble_hw_conn_rssi): dBm = 21 - fine - T[gain]
++ * (BLE-HW-FACTS §3 0x138), the gain table T not transcribed (U9): each gain step taken as 1 dB, so the dBm are
++ * approximate; nearer is higher all the same, as PROX needs (its calibration sets the range). 0: no reading, or
++ * not that link (one at a time: link 0 a computer connected to us, link 1 we to a device) */
++int plat_ble_rssi(int link)
++{
++    const uint32_t r = ble_hw_conn_rssi();
++    int v;
++    if (ble_off || ble_state != BLE_READY || !r || own_role != (link == 0 ? 1u : 2u))
++        return 0;
++    v = 21 - (int)(r & 63u) - (int)(r >> 8 & 63u);
++    return v < -127 ? -127 : v > -1 ? -1 : v;
++}
+ int plat_ble_linked(void) { return !ble_off && ble_state == BLE_READY && ble_midi_peripheral_linked(); }
+ void plat_ble_link_info(uint32_t v[7])            /* the computer's link as agreed (0 each: none) */
+ {
+diff --git a/device/bt_own_audio.c b/device/bt_own_audio.c
+index be3f0e2..9d73b1c 100644
+--- a/device/bt_own_audio.c
++++ b/device/bt_own_audio.c
+@@ -296,6 +296,16 @@ void plat_bta_forget(int i)
+     bta.key_new = 1;
+ }
+ void plat_bta_hangup(void) { bta_hangup(); }
++int plat_bta_rssi(void)                           /* the link's signal, about dBm (as plat_ble_rssi: the gain table
++                                                   * not transcribed, a step a dB) -> 0: no link */
++{
++    const uint32_t r = bp_rssi;
++    int v;
++    if (bti.mode != BTI_M_CONN || !r)
++        return 0;
++    v = 21 - (int)(r & 63u) - (int)(r >> 8 & 63u);
++    return v < -127 ? -127 : v > -1 ? -1 : v;
++}
+ int plat_bta_state(void) { return (int)bta_state(); }   /* PLAT_BTA_S_* (the same values as bt_audio.h's BTA_S_*) */
+ void plat_bta_output(int to_device) { bta_output(to_device != 0); }   /* (streaming only: bt_audio.c) */
+ int plat_bta_out_device(void) { return bta_out_bt(); }
 diff --git a/device/main_fm1.c b/device/main_fm1.c
-index 33fe670..5027ee9 100644
+index 9fdb76f..102e62c 100644
 --- a/device/main_fm1.c
 +++ b/device/main_fm1.c
-@@ -15,6 +15,11 @@ extern uint8_t _app_xip_end[];
- #define FS 44100u
- #define REND_FRAMES HALF_FRAMES             /* app_render's frames per call */
- static int32_t abuf[2u * HALF_WORDS] __attribute__((aligned(4)));
-+#if FELUCCA_UAC_OUT
-+static int32_t uac_in[2u * REND_FRAMES] __attribute__((section(".pool")));   /* the computer's audio for the app
-+                                                                               * (plat_usb_audio_route); in the pool,
-+                                                                               * not the RAM apps count on */
-+#endif
- 
- #define DBG_MAGIC 0x44424731u                       /* "DBG1": read with `fm1t memr` */
- struct fm1b_dbg {
-@@ -71,6 +76,9 @@ static void render_block(int32_t *o)                /* ALNK0: one half, measured
-         const int full = 0;
- #endif
-         for (k = 0; k < HALF_FRAMES; k += REND_FRAMES) {
-+#if FELUCCA_UAC_OUT
-+            const int route = uac_route != 0;       /* (read once: app_render may change it, for the next) */
-+#endif
-             if (radio_quiet) {                        /* the radio calibrating: no flash reads (radio.c) */
- #ifdef APP_QUIET
-                 app_quiet(o + 2u * k, REND_FRAMES);
-@@ -80,12 +88,28 @@ static void render_block(int32_t *o)                /* ALNK0: one half, measured
-                     o[2u * k + i] = 0;
- #endif
-             } else {
-+#if FELUCCA_UAC_OUT
-+                if (route) {                        /* the computer's audio the app's input, at full level */
-+                    uint32_t i;
-+                    for (i = 0; i < 2u * REND_FRAMES; i++)
-+                        uac_in[i] = 0;
-+                    uac_play(uac_in, REND_FRAMES, 4096u);
-+                    uac_in_now = uac_in;
-+                }
-+#endif
-                 app_render(o + 2u * k, REND_FRAMES, full ? 4096u : gain);
-+#if FELUCCA_UAC_OUT
-+                uac_in_now = 0;
-+#endif
-             }
-             if (radio_quiet)
-                 continue;
--            uac_mix(o + 2u * k, REND_FRAMES, gain, master_pos, full, usb_play_q12);   /* the USB
--                                                     * recording, then the computer's audio, then MASTER if full */
-+            uac_mix(o + 2u * k, REND_FRAMES, gain, master_pos, full,
-+#if FELUCCA_UAC_OUT
-+                    route ? UAC_MIX_ROUTED :        /* (routed: the app had the computer's audio) */
-+#endif
-+                    usb_play_q12);                  /* the USB recording, then the computer's audio, then MASTER if
-+                                                     * full */
- #if FM1B_BT_AUDIO
- #ifdef APP_BT_FRAMES
-             bta_streamed = (uint8_t)own_bta_feed(app_bt_frames(o + 2u * k, REND_FRAMES), REND_FRAMES);   /* (the app's
-@@ -98,6 +122,9 @@ static void render_block(int32_t *o)                /* ALNK0: one half, measured
+@@ -127,6 +127,9 @@ static void render_block(int32_t *o)                /* ALNK0: one half, measured
                  for (i = 0; i < 2u * REND_FRAMES; i++)
                      o[2u * k + i] = 0;
              }
@@ -65,76 +144,35 @@ index 33fe670..5027ee9 100644
  #endif
          }
      }
-diff --git a/device/plat_fm1.c b/device/plat_fm1.c
-index 2694c4f..cf97152 100644
---- a/device/plat_fm1.c
-+++ b/device/plat_fm1.c
-@@ -297,6 +297,11 @@ void plat_usb_audio_full(int on) { uac_full = (uint8_t)(on != 0); }
- /* the computer's USB audio's level in the mix, 0..4096 (uac_mix.h; read by the render: one word, no lock) */
- static volatile uint32_t usb_play_q12 = 4096u;
- void plat_usb_play_gain(uint32_t q12) { usb_play_q12 = q12 > 4096u ? 4096u : q12; }
-+/* USB audio output as the app's input: the route asked, and the block app_render may read (main_fm1.c render_block) */
-+static volatile uint8_t uac_route;
-+static const int32_t *uac_in_now;
-+void plat_usb_audio_route(int on) { uac_route = (uint8_t)(on != 0); }
-+const int32_t *plat_usb_audio_in(void) { return uac_in_now; }
- void plat_yield(void)
- {
-     ble_poll();                                   /* Bluetooth: its notifications go out while the screen draws */
-diff --git a/device/uac_mix.h b/device/uac_mix.h
-index 7753fd5..79b82ff 100644
---- a/device/uac_mix.h
-+++ b/device/uac_mix.h
-@@ -15,14 +15,17 @@
- 
- /* o: n stereo frames of the render (24-bit, as the I2S takes them; at 4096 when full, else at gain); gain: MASTER's gain
-  * (APP_GAIN), put on after the tap when full; master: MASTER's position 0..4096; play_q12: the computer's audio's level,
-- * 0 muted .. 4096 as sent */
-+ * 0 muted .. 4096 as sent, or UAC_MIX_ROUTED: the app took the computer's audio as its input (plat_usb_audio_route),
-+ * so it is not read again here */
-+#define UAC_MIX_ROUTED 0xFFFFFFFFu
- static inline void uac_mix(int32_t *o, uint32_t n, uint32_t gain, uint32_t master, int full, uint32_t play_q12)
- {
- #if FELUCCA_UAC
-     uac_tap(o, n);                                  /* the USB audio input: the app's output, before the computer's */
- #endif
- #if FELUCCA_UAC_OUT
--    uac_play(o, n, full ? play_q12 : (master * master >> 12) * play_q12 >> 12);   /* the computer's audio, at MASTER */
-+    if (play_q12 != UAC_MIX_ROUTED)
-+        uac_play(o, n, full ? play_q12 : (master * master >> 12) * play_q12 >> 12);   /* the computer's audio, at MASTER */
- #else
-     (void)master, (void)play_q12;
- #endif
 diff --git a/host/plat_host.c b/host/plat_host.c
-index 41ab361..f136e66 100644
+index 3753220..0c2d680 100644
 --- a/host/plat_host.c
 +++ b/host/plat_host.c
-@@ -24,7 +24,11 @@
+@@ -23,6 +23,7 @@
+  *                                stand-in stack is ready a second after the start)
   *   bta add NAME | bta drop NAME a Bluetooth audio device around, or gone (FM1B_BT_AUDIO: a link to it is lost)
   *   jack in | jack out           headphones into the jack, or out (plat_headphones; nothing plugged at the start)
-  *   wav FILE | wavstop           start / stop recording the output
-+ *   xrun                         a missed deadline, as the device counts them (plat_xruns)
 + *                                (also 1 / 0; APP_SPEAKER's jack is 1 until a script says)
+  *   wav FILE | wavstop           start / stop recording the output
+  *   usb_rec FILE | usb_recstop   (FM1B_UAC) a computer records the USB audio input from the next render into FILE (a WAV
+  *                                of FM1B_UAC_CH channels at 44.1 kHz, 24-bit with FM1B_UAC_24, else 16): the app's own
+@@ -35,6 +36,7 @@
+  *                                tests/uac_test.c); expect usb_rec_frames / usb_play_frames count them
+  *   usbwav FILE | usbwavstop     start / stop recording the USB audio input as a computer gets it: usb_audio_channels
+  *                                (FM1B_UAC_CH) of 16 bits, the master on 1 and 2, the app's own after it (plat_usb_ch)
++ *   xrun                         a missed deadline, as the device counts them (plat_xruns)
   *   peakreset                    restart the output peak (expect peak_db_min / peak_db_max)
-+ *   usbtone HZ                   the computer plays a sine over USB audio at half of full level (0: silence): the
-+ *                                app's input with plat_usb_audio_route on
   *   shot FILE.png                save the screen
   *   leds                         print the lit buttons and keys (keys: # bright, + dim)
-  *   out                          print the MIDI sent since the last "out" (and forget it; clocks not shown)
-@@ -1316,6 +1320,12 @@ static int uac_full;                            /* plat_usb_audio_full: the rend
- void plat_usb_audio_full(int on) { uac_full = on != 0; }
- static uint32_t usb_play_q12 = 4096u;            /* plat_usb_play_gain: no USB audio on the host; kept for a test */
- void plat_usb_play_gain(uint32_t q12) { usb_play_q12 = q12 > 4096u ? 4096u : q12; }
-+/* USB audio output as the app's input: a computer playing a sine (usbtone HZ, 0 silence) at half of full level */
-+static int uac_route;
-+static const int32_t *uac_in_now;
-+static double usb_tone_hz, usb_tone_ph;
-+void plat_usb_audio_route(int on) { uac_route = on != 0; }
-+const int32_t *plat_usb_audio_in(void) { return uac_in_now; }
- 
- /* flash: one buffer per object, kept across a simulated reboot */
- static uint8_t store[OBJ_NOBJ][PLAT_STORE_MAX];
-@@ -1497,7 +1507,8 @@ static void ds_fill(ds_rec_t *r)                    /* what the simulator has of
+@@ -954,6 +956,7 @@ int plat_bta_job_pending(void) { return host_env_n("FM1B_HOST_BTA_JOBS", &host_b
+ void plat_bta_job(void) { host_bta_jobs++; }
+ void plat_bta_job_keep(int on) { (void)on; }   /* (the device's own output muted then) */
+ uint32_t plat_bta_job_inline(void) { return 0; }
++int plat_bta_rssi(void) { return bth_st >= PLAT_BTA_LINKED && bth_st <= PLAT_BTA_STREAMING ? -40 : 0; }
+ void plat_bta_output(int to_device)
+ {
+     if (bth_st == PLAT_BTA_STREAMING)
+@@ -1754,7 +1757,8 @@ static void ds_fill(ds_rec_t *r)                    /* what the simulator has of
      app_stats(r->app);
  #endif
  }
@@ -144,7 +182,7 @@ index 41ab361..f136e66 100644
  void plat_code_window(const void *end) { (void)end; }
  /* disk mode: no computer in the simulator; the app's screen and flush still run */
  static const plat_disk_t *host_disk;
-@@ -1963,16 +1974,32 @@ static void sim_ms_begin(uint32_t ms)
+@@ -2553,6 +2557,10 @@ static void sim_ms_begin(uint32_t ms)
  #endif
  }
  
@@ -155,21 +193,9 @@ index 41ab361..f136e66 100644
  static void sim_render(int32_t *blk)            /* one APP_BLOCK-frame block, as the device renders it */
  {
      double t0 = now_ns(), dt;
-     uint32_t k;
-+    if (uac_route) {                            /* the computer's audio the app's input */
-+        static int32_t in[2u * APP_BLOCK];
-+        for (k = 0; k < APP_BLOCK; k++) {
-+            in[2u * k] = in[2u * k + 1u] = usb_tone_hz > 0.0 ? (int32_t)(4194303.0 * sin(usb_tone_ph)) : 0;
-+            usb_tone_ph = fmod(usb_tone_ph + 6.283185307179586 * usb_tone_hz / 44100.0, 6.283185307179586);
-+        }
-+        uac_in_now = in;
-+    }
-     app_render(blk, APP_BLOCK, uac_full ? 4096u : APP_GAIN(master));
-+    uac_in_now = 0;
-     if (uac_full) {                             /* (the USB audio input took it at full level) the speaker: MASTER */
-         const float g = (float)APP_GAIN(master) * (1.0f / 4096.0f);
-         for (k = 0; k < 2u * APP_BLOCK; k++)
-             blk[k] = (int32_t)((float)blk[k] * g);
+@@ -2620,6 +2628,9 @@ static void sim_render(int32_t *blk)            /* one APP_BLOCK-frame block, as
+         }
+         last = g;
      }
 +#ifdef APP_SPEAKER
 +    app_speaker(blk, APP_BLOCK, sim_jack);
@@ -177,9 +203,9 @@ index 41ab361..f136e66 100644
      dt = now_ns() - t0;
      render_ns_total += dt;
      render_budget_ns_total += APP_BLOCK * 1e9 / 44100.0;
-@@ -2545,7 +2572,10 @@ int main(int argc, char **argv)
-             run_ms(1);
-             plat_host_exact = 0;
+@@ -3295,7 +3306,10 @@ int main(int argc, char **argv)
+                 snprintf(host_sd_path, sizeof host_sd_path, "%s", a);
+ #endif
          } else if (!strcmp(cmd, "jack")) {          /* jack in | jack out: the headphone jack (plat_headphones) */
 -            host_hp = !strcmp(a, "in");
 +            host_hp = !strcmp(a, "in") || !strcmp(a, "1");
@@ -189,40 +215,30 @@ index 41ab361..f136e66 100644
              run_ms(2);
          } else if (!strcmp(cmd, "master")) {
              master = (uint32_t)atoi(a);
-@@ -2603,8 +2633,12 @@ int main(int argc, char **argv)
-             wav_open(out);
-         } else if (!strcmp(cmd, "wavstop"))
-             wav_close();
+@@ -3382,6 +3396,8 @@ int main(int argc, char **argv)
+                 wav_end(uwav, uwav_frames, FM1B_UAC_CH);
+             uwav = 0;
+         }
 +        else if (!strcmp(cmd, "xrun"))             /* xrun: a missed deadline */
 +            sim_xruns++;
          else if (!strcmp(cmd, "peakreset"))
              peak_out = 0.0f;
-+        else if (!strcmp(cmd, "usbtone"))          /* usbtone HZ: the computer plays a sine over USB audio (0: silence) */
-+            usb_tone_hz = atof(a);
          else if (!strcmp(cmd, "shot")) {
-             snprintf(out, sizeof out, "%s/%s", dir, a);
-             png_write(out);
 diff --git a/include/plat.h b/include/plat.h
-index 47503f9..a0f632d 100644
+index fcca4ff..a04bbd5 100644
 --- a/include/plat.h
 +++ b/include/plat.h
-@@ -445,6 +445,13 @@ void plat_usb_audio_full(int on);
-  * before the computer's audio is mixed in, whatever this is: recording the FM-1 never records the computer's own
-  * playback (device/uac_mix.h). Without usb_audio_out, nothing */
- void plat_usb_play_gain(uint32_t q12);
-+/* USB audio output as the app's input (FM1B_UAC_OUT): on, the computer's audio is the app's to use (a synth's external
-+ * input: through its filter and amplifier) and no longer plays after it; off (the default), it plays at MASTER after
-+ * the app's render. Read once a render: a change takes the next */
-+void plat_usb_audio_route(int on);
-+/* during app_render, the route on: the computer's audio for this render's frames, stereo interleaved, 24-bit as
-+ * app_render's lr at full level (+-8388607; silence while nothing plays); 0 with the route off (or no USB audio) */
-+const int32_t *plat_usb_audio_in(void);
- 
- /* the keys' velocity and pressure (an app with APP_KEY_SENSE): on, the scan reads the keys on the analog rows and
-  * hands each reading to the app (app_key_sample, app_key_probe); off by default */
-@@ -602,6 +609,9 @@ int app_stats_quiet(void);
-  *   APP_BATTERY_RAW (no function) plat_battery_raw is built (the battery's reading, for an app's own volts)
-  *   APP_CPU_KHZ     (no function) plat_cpu_khz is built (the CPU's clock)
+@@ -307,6 +307,7 @@ int plat_bta_reconnect(int i);         /* connect remembered device i -> 0 pagin
+ void plat_bta_forget(int i);
+ void plat_bta_hangup(void);
+ int plat_bta_state(void);              /* PLAT_BTA_* */
++int plat_bta_rssi(void);               /* a link up: its signal strength, about dBm (as plat_ble_rssi); 0: none */
+ /* while it streams, where the sound goes: 1 the device, 0 the FM-1's own output (the stream suspended, the link
+  * kept: back to the device at once, without a new connection) */
+ void plat_bta_output(int to_device);
+@@ -1083,6 +1084,9 @@ int app_stats_quiet(void);
+  *                   cpu_clock = 396 does it at build time). Not after a start that failed (bootguard: a crash or a hang
+  *                   in the first 30 s), nor in safe mode: those start at 360. plat_cpu_396 says what the start did
   *   APP_DIM_LEVELS  (no function) plat_dim_ns is built (the dim lights at any of many brightnesses)
 + *   APP_SPEAKER     void app_speaker(int32_t *lr, uint32_t n, int jack)   what the speaker and headphones get, after the
 + *                   USB audio input's tap and Bluetooth's feed; jack: 1 something in the headphone jack, which cuts the

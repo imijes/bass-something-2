@@ -21,7 +21,7 @@ flash and 17 KB of RAM free (`docs/SIZE_LOG.md`).
 | `rnd/` | The words RND SEED names patches with: BIP39's English list (`bip39_english.txt`, MIT) packed into `words.h` by `make_words.py` |
 | `fm1.toml` | Build and site settings: name, package identity (`FM-1_69`, `FM-1_62` up to v0.7.2), USB names, tagline, licence |
 | `words.tsv` | The screen reader's words (fm1-reader) |
-| `tests/*.txt` | Host simulator checks: basic, glo, sysex, rnd, seqkeep, lit, voice, speaker (`speaker_test.c`, the speaker's sound, built on its own) (`tests/syx`: the SysEx they send) |
+| `tests/*.txt` | Host simulator checks: basic, glo, sysex, rnd, seqkeep, lit, voice, speaker (`speaker_test.c`, the speaker's sound, built on its own) (`tests/syx`: the SysEx they send; `tests/usbtone220.wav`, voice's USB audio input, goes in the output folder) |
 | `tests/screens.txt` | The manual's screenshots |
 | `docs/MANUAL.md`, `site/landing.md` | The manual and the site's front page |
 | `docs/SIZE_LOG.md`, `tools/size_log.py` | What each change costs in flash and RAM: `python3 bs2/tools/size_log.py "what changed"` (from the fm1-base root) builds the firmware and adds a row |
@@ -33,22 +33,16 @@ flash and 17 KB of RAM free (`docs/SIZE_LOG.md`).
 ## Build, test, install
 
 Bass Something 2 builds in an [fm1-base](https://github.com/charlesvestal/fm1-base) checkout (bs2/ at its root) at
-698e2cb, with its felucca-bsp at f878800, plus the changes in `platform/` that aren't upstream yet:
-- the computer's USB audio as the synth's external input (`plat_usb_audio_route`, `plat_usb_audio_in`; fm1-base #17);
+0a31f39, with its felucca-bsp at 7a9d4da, plus the changes in `platform/fm1-base.patch` that aren't upstream yet:
 - the speaker told about the headphone jack (`APP_SPEAKER`);
 - the host's xrun count, for tests;
-- felucca-bsp's EP0 fix (#28);
-- a Bluetooth link's signal strength for PROX (`plat_ble_rssi`; `platform/fm1-base-prox.patch`, its draft PR beside it).
-- on the own Bluetooth stack (fm1.toml `ble_stack = "own"`, `bt_audio = true`: Bluetooth MIDI and Bluetooth audio
-  from Optimist's stack), that signal for a MIDI link and for the headphones' link (`plat_ble_rssi`,
-  `plat_bta_rssi`; `platform/fm1-base-ownstack-rssi.patch`, after the PROX patch).
+- on the own Bluetooth stack (fm1.toml `ble_stack = "own"`, `bt_audio = true`), a Bluetooth link's signal strength
+  for PROX, for a MIDI link and for the headphones' link (`plat_ble_rssi`, `plat_bta_rssi`).
 
-From the fm1-base root:
+The computer's USB audio as the synth's external input is upstream's (`APP_USB_ROUTE` in app.h). From the fm1-base
+root:
 
     git apply bs2/platform/fm1-base.patch
-    git apply bs2/platform/fm1-base-prox.patch
-    git apply bs2/platform/fm1-base-ownstack-rssi.patch
-    git -C bsp apply ../bs2/platform/felucca-bsp.patch
 
 Then, from the repository root:
 
