@@ -6360,6 +6360,9 @@ static uint32_t btn_live(void)
 {
     const uint32_t all = (1u << NB) - 1u, oct = 1u << B_OCTDN | 1u << B_OCTUP,
                    both = 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | oct;
+    if (ui.page == PG_MHOME)                 /* (MIX HOME's: SEL its views, HOME, GLO; the octaves only for the keys a lock
+                                              * holds to an instrument) */
+        return 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | (ui.klock ? oct : 0u);
     if (!ui.rmi || ui.drum || RND_PAGE(ui.page))
         return all;
     return ui.se ? both : both | 1u << B_SAVE | 1u << B_PLAY | 1u << B_SEQ;
