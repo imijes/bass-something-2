@@ -1,0 +1,52 @@
+# MIX HOME's keys (mutes, solos) a KEYBOARD LOCK as the instruments' (HOME held): locked there, they stay its mutes and
+# solos on the other instruments' pages, no notes played; unlocked, the keys the mode's again. tools/build.py bs2
+# --host, then from the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/mixlock.txt bs2/build/host
+bank_init
+reboot
+wait 600
+listen
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect page 59
+press HOME
+wait 1100
+release HOME
+wait 30
+said KEYS LOCKED MIX
+# the bass's mode: its keys still MIX's
+expect modesw 0
+wait 1100
+expect page 16
+key 0 down 100
+wait 30
+expect note -1
+key 0 up
+wait 30
+said BASS MUTED
+expect mix_mute 1
+key 0 down 100
+wait 30
+key 0 up
+said BASS ON
+expect mix_mute 0
+# unlocked: the keys the bass's again
+press HOME
+wait 1100
+release HOME
+wait 30
+said KEYS UNLOCKED
+key 0 down 100
+wait 30
+expect note 53
+key 0 up
+wait 30
+expect note -1

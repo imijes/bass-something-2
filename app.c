@@ -2700,6 +2700,7 @@ static struct {
                                           * NOISES, MOJO */
     uint8_t oexpr_off;                   /* the organ's swell pedal from MIDI (CC 11), upside down: 0 open */
     uint32_t okeys;                      /* the keys playing the organ, a bit each */
+    uint32_t mkeys;                      /* the keys pressed as MIX HOME's mutes and solos (their release nothing) */
     uint32_t olow;                       /* those of them on its lower manual */
     uint32_t olit;                       /* the notes its upper manual sounds lit on its roll (o_up_roll's) */
     uint8_t osel2;                       /* (SEL on DRAWBARS: the other manual's views, its two after the first's) */
@@ -5382,11 +5383,11 @@ static void mode_switch(void);
 static void sect_open(uint32_t g, uint32_t k);
 /* who the keys play (and their roll shows): the instrument HOME held locked them to, else the mode's (the Space
  * Echo's: the piano's) */
-enum { KI_BASS, KI_DRUM, KI_PIANO, KI_ORGAN, NKI };
-static const char *const KI_NAME[NKI] = {"BASS", "DRUMS", "PIANO", "ORGAN"};
+enum { KI_BASS, KI_DRUM, KI_PIANO, KI_ORGAN, KI_MIX, NKI };   /* (KI_MIX: MIX HOME's mutes and solos, mix_key) */
+static const char *const KI_NAME[NKI] = {"BASS", "DRUMS", "PIANO", "ORGAN", "MIX"};
 static uint32_t key_inst(void)
 {
-    return ui.klock ? ui.klock - 1u : ui.drum ? KI_DRUM : ui.b3 ? KI_ORGAN : ui.rmi ? KI_PIANO : KI_BASS;
+    return ui.klock ? ui.klock - 1u : ui.mix ? KI_MIX : ui.drum ? KI_DRUM : ui.b3 ? KI_ORGAN : ui.rmi ? KI_PIANO : KI_BASS;
 }
 /* HOME held: the keys locked to the instrument they play now, or let go (each mode's own again) */
 static void key_lock(void)
@@ -6455,7 +6456,7 @@ static uint32_t btn_live(void)
                    both = 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | oct;
     if (ui.page == PG_MHOME)                 /* (MIX HOME's: SEL its views, HOME, GLO, REC; the octaves only for the keys a lock
                                               * holds to an instrument) */
-        return 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | (ui.klock ? oct : 0u);   /* (REC: the motion
+        return 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | (ui.klock && ui.klock != KI_MIX + 1u ? oct : 0u);   /* (REC: the motion
                                               * recorder's) */
     if (!ui.rmi || ui.drum || RND_PAGE(ui.page))
         return all;
@@ -6491,7 +6492,8 @@ static void input(void)
             ui.vel[k] = (uint8_t)v;
             ui.prs[k] = 0;
             ui.last_key = (int32_t)k;
-            if (ui.mix && !ui.klock && ui.page == PG_MHOME) {   /* MIX HOME's: its mutes and solos */
+            if (ki == KI_MIX) {              /* MIX HOME's: its mutes and solos (locked there: on any page) */
+                ui.mkeys |= bit;
                 mix_key(k);
                 continue;
             }
@@ -6522,7 +6524,9 @@ static void input(void)
                 step_enter((uint32_t)note);
             ui.och[k] = (uint8_t)(set.chan == CH_ALL ? 1u : set.chan);
             key_send(0x90u, (uint32_t)note, v, ui.och[k]);
-        } else if (!(keys & bit) && (ui.keys & bit)) {
+        } else if (!(keys & bit) && (ui.keys & bit) && (ui.mkeys & bit))   /* (a mute's or a solo's key: nothing) */
+            ui.mkeys &= ~bit;
+        else if (!(keys & bit) && (ui.keys & bit)) {
             ui.prs[k] = 0;
             if (k == DT_ROLL_KEY) {          /* (in either mode: HOME may have left the drums while it rolled) */
                 dq_cmd(DQC_ROLLOFF, 0, 0);
@@ -6559,7 +6563,7 @@ static void input(void)
         mo = set.at_from & AT_ORGAN ? mo : 0u;
         mr = set.at_from & AT_PIANO ? mr : 0u;
         m = mr > m ? mr : m;
-        at_keys = ki == KI_DRUM || !set.local ? 0u : mo > m ? mo : m;
+        at_keys = ki == KI_DRUM || ki == KI_MIX || !set.local ? 0u : mo > m ? mo : m;
     }
     {                                        /* the organ's CANCEL: while EDIT and OCT- are held, the manual's keys none;
                                               * a motion loop playing moves it too (MO_OCAN), so the hand's at its
@@ -6875,6 +6879,8 @@ static void input(void)
     mid = 0;
     if (key_inst() == KI_DRUM)
         lit = dt_keys_lit(&mid);
+    else if (key_inst() == KI_MIX)           /* (MIX's: its mutes and solos lit, on any page while locked there) */
+        lit = mix_lights();
     if (lit != ui.lit)
         ui.redraw = 1;
     ui.lit = lit;
@@ -6895,8 +6901,8 @@ static void input(void)
     else if (ui.rmi && !ui.drum)             /* (the piano's part: PLAY lit as it plays, REC as it records) */
         leds_out(btn | (dq.dirty ? 1u << B_SAVE : 0u) | (uint32_t)(dq.run && !pq.mute) << B_PLAY
                   | (uint32_t)(pq.rec != 0u) << B_REC, keys | lit);
-    else if (ui.page == PG_MHOME && !ui.klock)   /* (MIX HOME: its keys its mutes and solos) */
-        leds_out(btn, mix_lights() | keys);
+    else if (ui.page == PG_MHOME)             /* (MIX HOME: its keys lit as they play, its mutes and solos: lit) */
+        leds_out(btn, keys | lit);
     else if (ui.page == PG_HOME)             /* (BASS HOME: the bass's part, as the piano's) */
         leds_out(btn | (set_dirty ? 1u << B_SAVE : 0u) | (uint32_t)patch.arp_on << B_ARP | (uint32_t)(dq.run && !pq.mute) << B_PLAY
                   | (uint32_t)(pq.rec != 0u) << B_REC | below << B_OCTDN | above << B_OCTUP, keys | lit);
