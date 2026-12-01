@@ -1883,8 +1883,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     float l1 = (float)patch.lvl1 / 127.0f, l2 = (float)patch.lvl2 / 127.0f, ls = (float)patch.lvl_sub / 127.0f;
     float gl = glide_coef(patch.glide), dc = env_coef(1.2f, CTRL_RATE), sg;
     float hu = env_coef(30.0f, CTRL_RATE), hd = env_coef(60.0f, CTRL_RATE), rs = (float)patch.reso / 127.0f;
-    float gain = OUT_FS;                     /* (the instruments, the echo and the room at MASTER's full: the knob last,
-                                              * after MIX HOME's mix and limiter, mx_block's mv) */
+    float gain = OUT_FS * MX_HEAD;           /* (the instruments, the echo and the room at MASTER's full, under the mix's
+                                              * headroom: the knob last, after MIX HOME's mix and limiter, mx_block's mv) */
     float r1 = 12.0f * ((float)patch.range1 - RANGE_8), r2 = 12.0f * ((float)patch.range2 - RANGE_8);
     /* the distortion: a tanh after the amplifier (ADAA), into it up to 16 times, made up after it about as loud */
     float dg = 1.0f + (float)patch.dist * (15.0f / 127.0f), dm = fm_rsqrtf(1.0f + 0.25f * (dg - 1.0f));
@@ -2134,11 +2134,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         mp.fbk = (float)set.mix_fb * (FB_K / 127.0f);
         mp.fch = 0.07f * fm_exp2f(((float)set.mix_tone - 64.0f) * (4.0f / 64.0f));   /* (about 500 Hz .. 8 kHz) */
         mp.fcl = 0.125f * mp.fch;
-        mp.ceil = lim_ceil();
+        mp.ceil = lim_ceil() * MX_HEAD;     /* (the limiter's ceiling at the headroom's level; made up after it, mv) */
         {                                    /* MASTER: the FM-1's knob, last; across the block from where it was */
             static float mv = -1.0f;
             const float to = (float)master_q12 / 4096.0f;
-            mp.mv0 = mv < 0.0f ? to : mv, mp.mv1 = mv = to;
+            mp.mv0 = (mv < 0.0f ? to : mv) * (1.0f / MX_HEAD), mp.mv1 = (mv = to) * (1.0f / MX_HEAD);
         }
         if (!set.mix_fb)                     /* (off: the loop empty, to start clean) */
             mx_fb_clear();
@@ -2161,11 +2161,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             if (u && !ur)                    /* (the ring wrapped: from here) */
                 u = plat_usb_ch(usb_off + i, &ur);
             if (u) {
-                u[0] = usb_s16(mix_bass[i]), u[1] = usb_s16(mix_pre[i] - mix_bass[i]);
-                u[2] = usb_s16(r), u[3] = usb_s16(e);
+                u[0] = usb_s16(mix_bass[i] * (1.0f / MX_HEAD)), u[1] = usb_s16((mix_pre[i] - mix_bass[i]) * (1.0f / MX_HEAD));
+                u[2] = usb_s16(r * (1.0f / MX_HEAD)), u[3] = usb_s16(e * (1.0f / MX_HEAD));   /* (the stems at full
+                                              * scale: the headroom made up) */
 #if BS2_B3
                 if (PLAT_USB_CH >= 6)        /* (the organ's, its Leslie's two sides) */
-                    u[4] = usb_s16(o + sd), u[5] = usb_s16(o - sd);
+                    u[4] = usb_s16((o + sd) * (1.0f / MX_HEAD)), u[5] = usb_s16((o - sd) * (1.0f / MX_HEAD));
 #endif
 #ifdef PLAT_HOST
                 {                            /* (each channel's peak: the tests' usbpk; the master's after the mix) */

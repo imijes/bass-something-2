@@ -101,6 +101,9 @@ enum { MX_BASS, MX_DRUMS, MX_PIANO, MX_ORGAN, MX_ECHO, NMX };
 enum { MXS_BASS, MXS_DRUMS, MXS_PIANO, MXS_ORGL, MXS_ORGR, MXS_ECHO, MXS_ROOM, NMXS };   /* (the sources: the organ's two sides,
                                               * the room's return, a strip of none) */
 #define MX_FS 8300000.0f                     /* full scale (app.c's OUT_FS) */
+#define MX_HEAD 0.25f                        /* the mix's headroom: the instruments into it 12 dB under full scale (as at
+                                              * MASTER's half, its square, before MASTER went last), made up after the
+                                              * limiter (its ceiling scaled the same: the output's top unchanged) */
 typedef struct {
     float in, out;                           /* a drive: the gain into its clip (0: none), the clip's knee out */
 } mx_drv_t;
