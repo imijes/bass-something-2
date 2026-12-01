@@ -120,6 +120,9 @@ typedef struct {
     uint8_t mix_ceil;                    /* the limiter's ceiling (SELECT): (it - 127) / 10 dB, -12.7 to 0 */
     uint8_t mix_drive[5];                /* each strip's DRIVE (SEL's third view), 0 clean .. 127: +20 dB into its preamp */
     uint8_t mix_fb, mix_tone, mix_odrive;   /* the master's FEEDBACK (PRESET), its TONE, the output's DRIVE (MASTER view) */
+    uint8_t se_pre[4];                   /* ECHO SENDS' switches: each send (the bass's, the drums', the piano's, the
+                                          * organ's) taken before its instrument's level and MIX HOME's mute (1: PRE), or
+                                          * after them both (0: POST) */
 } settings_t;
 /* GLO RMI's ROUTE: the RMI's notes (its keys, its channel's) into the bass, as its keys; what the bass plays (its
  * keys, its arp, its sequencer) on the RMI too. One hop: a note routed is never routed again, nor sent out, so BOTH
@@ -153,6 +156,7 @@ static uint32_t ms_stamp(void) { return (plat_ms() - 1u) | 1u; }
 #define SET_V13_SIZE offsetof(settings_t, b3_noise)  /* the record before the organ's noises */
 #define SET_V14_SIZE offsetof(settings_t, mix_pan)   /* the record before MIX HOME */
 #define SET_V15_SIZE offsetof(settings_t, mix_drive) /* the record before its drives and FEEDBACK */
+#define SET_V16_SIZE offsetof(settings_t, se_pre)    /* the record before the echo's PRE sends */
 enum { CH_OFF = 0, CH_ALL = 17 };
 enum { CLK_AUTO, CLK_INT, CLK_EXT, NCLK };   /* MIDI clock followed when it comes; never; always (none: stopped) */
 enum { VC_SOFT, VC_NORMAL, VC_HARD, VC_OFF, NVC };   /* (OFF last: a stored setting keeps its curve) */
@@ -1627,6 +1631,31 @@ static float room_test = 1.0f;               /* (the host's room_send) */
 #define room_test 1.0f
 #endif
 static float se_send_g[4];                   /* (the bass's, the drums', the RMI's, the organ's) */
+static float se_k[4];                        /* each send's gain on its instrument's signal before its level, now (the
+                                              * block's start: se_send_aim's, across it) */
+static float room_k[3];                      /* the room's sends' on (MIX HOME's mute and solo): the drums', the piano's,
+                                              * the organ's, now (room_aim's, across the block) */
+static void room_aim(float k[3])             /* each instrument's room send: off while MIX HOME mutes it, or solos another
+                                              * (no room heard of what isn't playing) */
+{
+    static const uint8_t STRIP[3] = {MX_DRUMS, MX_PIANO, MX_ORGAN};
+    const uint32_t solo = set.mix_solo & 31u;
+    uint32_t c;
+    for (c = 0; c < 3u; c++)
+        k[c] = (solo ? solo >> STRIP[c] & 1u : !(set.mix_mute >> STRIP[c] & 1u)) ? 1.0f : 0.0f;
+}
+static void se_send_aim(float k[4], const float lv[4])   /* each send: its own level; POST its instrument's level lv and
+                                              * MIX HOME's mute or solo after it too, PRE neither */
+{
+    static const uint8_t STRIP[4] = {MX_BASS, MX_DRUMS, MX_PIANO, MX_ORGAN};
+    const uint32_t solo = set.mix_solo & 31u;
+    uint32_t c;
+    for (c = 0; c < 4u; c++) {
+        const uint32_t x = STRIP[c];
+        const int on = solo ? (int)(solo >> x & 1u) : !(set.mix_mute >> x & 1u);
+        k[c] = se_send_g[c] * (set.se_pre[c] ? 1.0f : on ? lv[c] : 0.0f);
+    }
+}
 /* ECHO VOICE: the engine's voicing to taste, each encoder a constant's scale, 64 as modelled; kept with the GLO
  * settings (set.se_voice) */
 static const char *const SV_NAME[NE] = {"FEEDBACK", "MULTI-HEAD", "SATURATION", "WOW DEPTH", "FLUTTER", "SPRING DRIP",
@@ -1884,6 +1913,16 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         usb_off -= APP_BLOCK;
         return;
     }
+    const float ilv[4] = {bass_vol, (float)dt.master * (1.0f / 127.0f), (float)(127u - set.rvol_off) * (1.0f / 127.0f),
+                          (float)(127u - set.b3vol_off) * (1.0f / 127.0f)}, lvd = ilv[1];   /* (each instrument's own
+                                              * level: its dry's, its POST send's) */
+    float ska[4], sdk[4], rka[3], rdk[3];    /* (the sends' gains at the block's end, their step a sample; the room's) */
+    se_send_aim(ska, ilv);
+    room_aim(rka);
+    for (i = 0; i < 4u; i++)
+        sdk[i] = (ska[i] - se_k[i]) / (float)n;
+    for (i = 0; i < 3u; i++)
+        rdk[i] = (rka[i] - room_k[i]) / (float)n;
     midi_in();
     route_follow();
     bq_follow();                             /* (the bass's part: what the voice played, recording) */
@@ -2025,19 +2064,23 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             gain_now += (gain - gain_now) * 0.004f;                  /* ~5 ms: turning MASTER does not click */
             if (!(++scope_ph & 3u))          /* (HOME's scope: every 4th, before the volume) */
                 scope_buf[scope_w++ & (SCOPE_N - 1u)] = (int8_t)fm_clampf(s * 100.0f, -127.0f, 127.0f);
-            s *= BASS_MIX * gain_now * bass_vol;   /* (MASTER: the FM-1's knob, over every instrument; the bass's own Volume) */
+            s *= BASS_MIX * gain_now;        /* (before the bass's own Volume: its PRE send's) */
+            const float bp = s;
+            s *= bass_vol;
 #ifdef PLAT_HOST
             dsum += s;
             dabs += fm_fabsf(s);
 #endif
             dq_sample();
             {
-                const float g = DT_MIX * gain_now * ((float)dt.master / 127.0f), b = s;   /* the drums: after the
-                                                  * bass's chain, over its level (hits, it sustains), under their own
-                                                  * MASTER VOLUME (K2) */
-                s += dt_next(g) + dq_click_next() * g;
+                const float g = DT_MIX * gain_now, b = s, ji = (float)(i + j),
+                            dp = dt_next(g, lvd * (room_k[0] + rdk[0] * ji)) + dq_click_next() * g;   /* the drums: after the bass's chain, over its
+                                                  * level (hits, it sustains), under their own MASTER VOLUME (K2): dp
+                                                  * before it */
+                s += dp * lvd;
                 mix_bass[i + j] = b;
-                mix_se[i + j] = b * se_send_g[0] + (s - b) * se_send_g[1];   /* (the Space Echo's sends, after their levels) */
+                mix_se[i + j] = bp * (se_k[0] + sdk[0] * ji) + dp * (se_k[1] + sdk[1] * ji);   /* (the Space Echo's
+                                                  * sends: PRE or POST, se_send_aim) */
             }
             mix_pre[i + j] = s;              /* (the RMI's yet to come: the sample and its room sends kept till then) */
             mix_send[i + j] = fx.room;
@@ -2063,10 +2106,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     {                                        /* the RMI: as the drums, after the bass's chain, under its own volume (MASTER
                                               * across the block as it went); then the FX bus's returns (the last
                                               * block's: fx_take), on the master */
-        const float rv = RMI_MIX * 0.3f * (float)(127u - set.rvol_off) * (1.0f / 127.0f), dg = (gain_now - g0) / (float)n;
+        const float rvp = RMI_MIX * 0.3f, dg = (gain_now - g0) / (float)n;   /* (before their own volumes: lv) */
 #if BS2_B3
-        const float ov = RMI_MIX * 0.3f * (float)(127u - set.b3vol_off) * (1.0f / 127.0f)
-                         * (opatch.vol_soft ? 0.5f : 1.0f);   /* (the organ's volume; its VOLUME tab SOFT: 6 dB down) */
+        const float ovp = RMI_MIX * 0.3f * (opatch.vol_soft ? 0.5f : 1.0f);   /* (the organ's VOLUME tab SOFT: 6 dB down) */
 #endif
 #if BS2_B3
         const uint32_t woke = rmi_woke || (b3_on && b3_ringing());   /* (the RMI or the organ's notes sounded: the
@@ -2102,14 +2144,18 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             mx_fb_clear();
         for (i = 0; i < n; i++) {            /* the strips' sources, the USB audio's stems (the mix: mx_block, after) */
 #if BS2_B3
-            const float gi = g0 + dg * (float)i, r = rmi_buf[i] * rv * gi, o = b3_mid[i] * ov * gi;   /* (the RMI's; the
-                                              * organ's middle, its own part: its own sends) */
-            const float sd = b3_side[i] * ov * gi;   /* (the organ's sides: its Leslie in stereo) */
+            const float gi = g0 + dg * (float)i, rp = rmi_buf[i] * rvp * gi, op = b3_mid[i] * ovp * gi, r = rp * ilv[2],
+                        o = op * ilv[3];      /* (the RMI's; the organ's middle, its own part: its own sends; rp, op
+                                              * before their levels) */
+            const float sd = b3_side[i] * ovp * ilv[3] * gi;   /* (the organ's sides: its Leslie in stereo) */
 #else
-            const float r = rmi_buf[i] * rv * (g0 + dg * (float)i), o = 0.0f, sd = 0.0f;
+            const float rp = rmi_buf[i] * rvp * (g0 + dg * (float)i), r = rp * ilv[2], op = 0.0f, o = 0.0f, sd = 0.0f;
 #endif
             float e;
-            const float ret = fx_take(i, mix_send[i] + (r * RMI_SEND + o * B3_ROOM_SEND) * room_test, mix_se[i] + r * se_send_g[2] + o * se_send_g[3], &e);
+            const float fi = (float)i,
+                        ret = fx_take(i, mix_send[i] + (r * RMI_SEND * (room_k[1] + rdk[1] * fi)
+                                                        + o * B3_ROOM_SEND * (room_k[2] + rdk[2] * fi)) * room_test,
+                                      mix_se[i] + rp * (se_k[2] + sdk[2] * fi) + op * (se_k[3] + sdk[3] * fi), &e);
             mx_src[MXS_BASS][i] = mix_bass[i], mx_src[MXS_DRUMS][i] = mix_pre[i] - mix_bass[i], mx_src[MXS_PIANO][i] = r;
             mx_src[MXS_ORGL][i] = o + sd, mx_src[MXS_ORGR][i] = o - sd, mx_src[MXS_ECHO][i] = e, mx_src[MXS_ROOM][i] = ret - e;
             if (u && !ur)                    /* (the ring wrapped: from here) */
@@ -2158,6 +2204,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #endif
         fx_kept(n, g0, dg, woke);
         memcpy(mx_g, aim, sizeof mx_g);
+        memcpy(se_k, ska, sizeof se_k);
+        memcpy(room_k, rka, sizeof room_k);
     }
 #if PROF_TIMING
     {
@@ -2364,7 +2412,7 @@ _Static_assert(offsetof(patch_t, env_trig) == BANK_V10_PSIZE, "version 10's: 11'
 _Static_assert(offsetof(patch_t, lfo_delay) == BANK_V11_PSIZE, "version 11's: 12's without the LFOs' delay on");
 _Static_assert(offsetof(patch_t, ofm) == BANK_V12_PSIZE, "version 12's: 13's without Osc Filter Mod on");
 _Static_assert(sizeof(settings_t) <= PLAT_STORE_MAX, "the settings fit a store object");
-_Static_assert(sizeof(settings_t) == SET_V15_SIZE + 8u, "the settings end with no padding");
+_Static_assert(sizeof(settings_t) == SET_V16_SIZE + 4u, "the settings end with no padding");
 _Static_assert(offsetof(settings_t, mw_amt[3]) < 256u, "every setting a param_t's offset (a byte) reaches");
 static bank_t bank[NBANKP] PLAT_POOL;
 #define BANK_P(s) (bank[(s) / NPSLOT].p[(s) % NPSLOT])   /* slot s's patch */
@@ -2955,7 +3003,7 @@ enum { PG_OSC, PG_MIX, PG_MENV, PG_LFO1, PG_LFO2, PG_PATCH, PG_ARP, PG_SEQ, PG_A
        PG_GRND, PG_RPAT, PG_RTRK, PG_GCONN, PG_DHOME, PG_DCH1, PG_DCH2, PG_DCH3, PG_DCH4, PG_DCH5, PG_DCH6,
        PG_DMOD, PG_DPAT, PG_DSONG, PG_DPINFO, PG_DSINFO, PG_GAUD, PG_GCTL, PG_NAME, PG_RHOME, PG_RSEL,
        PG_SHOME, PG_SIN, PG_SECHO, PG_SMOD, PG_RVIEW, PG_SVOICE, PG_DROOM, PG_ATOUCH, PG_WHEELS,
-       PG_GMO, PG_OHOME, PG_OTABS, PG_OLES, PG_GCC, PG_OBARS, PG_STAPE, PG_OVIB, PG_MHOME, NPAGES };                             /* (each new page last: the pages' numbers before it kept) */
+       PG_GMO, PG_OHOME, PG_OTABS, PG_OLES, PG_GCC, PG_OBARS, PG_STAPE, PG_OVIB, PG_MHOME, PG_SSEND, NPAGES };                             /* (each new page last: the pages' numbers before it kept) */
 static const char *const PAGE_NAME[NPAGES] = {"OSCILLATORS", "PULSE WIDTH", "TRIGGERING", "LFOS", "LFO MODS", "PATCH", "ARP",
                                               "SEQ", "ENVELOPES", "SUB OSC + MIXER", "FILTERS", "FILTERS LFO 2", "ENV MODS", "EFFECTS", "FX MODS", "ARP MODS", "HOME", "GLOBAL MIDI CHANNELS", "GLOBAL CLOCK",
                                               "GLOBAL DISPLAY", "GLOBAL DUMP", "RND SEED", "RND PATCH", "RND TRACKS",
@@ -2964,13 +3012,13 @@ static const char *const PAGE_NAME[NPAGES] = {"OSCILLATORS", "PULSE WIDTH", "TRI
                                               "PATCH NAME", "PIANO HOME", "PIANO PANEL",
                                               "ECHO HOME", "ECHO INPUT", "ECHO PANEL", "ECHO MODS",
                                               "PIANO PRESETS", "ECHO VOICE", "DRUM ROOM", "AFTERTOUCH", "WHEELS", "GLOBAL MOTION", "ORGAN HOME",
-                                              "ORGAN PERCUSSION", "ORGAN LESLIE", "GLOBAL CC CHANNELS", "ORGAN DRAWBARS", "ECHO TAPE", "ORGAN VIBRATO", "MIX HOME"};
+                                              "ORGAN PERCUSSION", "ORGAN LESLIE", "GLOBAL CC CHANNELS", "ORGAN DRAWBARS", "ECHO TAPE", "ORGAN VIBRATO", "MIX HOME", "ECHO SENDS"};
 #define RND_PAGE(g) ((g) >= PG_GRND && (g) <= PG_RTRK)   /* the RND pages */
 #define PATCH_PAGE(g) ((g) == PG_PATCH || (g) == PG_HOME)   /* (PRESET picks the patch: the MASTER, HOME) */
 #define DRUM_PAGE(g) ((g) >= PG_DHOME && (g) < PG_GAUD)        /* Drum Something's pages (HOME held: its mode, ui.drum) */
 #define DCH_PAGE(g) ((g) >= PG_DCH1 && (g) <= PG_DCH6)   /* its Channel pages */
 #define RMI_PAGE(g) (((g) >= PG_RHOME && (g) <= PG_RSEL) || (g) == PG_RVIEW)   /* the RMI's pages (HOME on the drums' HOME: its mode, ui.rmi) */
-#define SE_PAGE(g) (((g) >= PG_SHOME && (g) <= PG_SMOD) || (g) == PG_SVOICE)    /* the Space Echo's (HOME on the RMI's HOME: its mode, ui.se) */
+#define SE_PAGE(g) (((g) >= PG_SHOME && (g) <= PG_SMOD) || (g) == PG_SVOICE || (g) == PG_SSEND)    /* the Space Echo's (HOME on the RMI's HOME: its mode, ui.se) */
 #define ORGAN_PAGE(g) (((g) >= PG_OHOME && (g) <= PG_OLES) || (g) == PG_OBARS || (g) == PG_OVIB)   /* the organ's (HOME on the RMI's HOME: its mode, ui.b3) */
 static uint32_t mode_home(void);             /* the mode's HOME */
 static void zoom_rmi(uint32_t k);            /* RMI HOME's knob: in on RMI PANEL's */
@@ -3136,6 +3184,7 @@ static const param_t PARAMS[NPAGES][NE] = {
                  [EN_K2] = {"DRUM SEND", SF(se_send[1]), 0, 127, 0}, [EN_K3] = {"PIANO SEND", SF(se_send[2]), 0, 127, 0},
                  [EN_K4] = {"ORGAN SEND", SF(se_send_b3), 0, 127, 0}},
     [PG_STAPE] = {[EN_K1] = {"WOW", SF(se_wow), 0, 127, 0}},   /* (the tape's: on K4 as it was, ENC_MAP) */
+                                             /* (ECHO SENDS: knob_turn's own, the record past SF's byte) */
 };
 /* SUB OSC + MIXER's switch, as the Bass Station II's: what its K4 sets, from the switch's bottom (NOISE, the start) up; EXT, the
  * external input's level: the computer's USB audio (plat_usb_audio_route) */
@@ -3916,6 +3965,15 @@ static int knob_turn(uint32_t k, int32_t e)
 {
     if (ui.page == PG_MHOME)                 /* (MIX HOME's: the strips' levels or pans, the limiter's ceiling) */
         return mix_knob(k, e);
+    if (ui.page == PG_SSEND) {               /* (ECHO SENDS': each send's PRE/POST switch, K1-K4; ssend_draw) */
+        static const char *const NAME[4] = {"BASS SEND", "DRUM SEND", "PIANO SEND", "ORGAN SEND"};
+        if (k >= EN_K1 && k <= EN_K4) {
+            set.se_pre[k - EN_K1] = (uint8_t)(e > 0);
+            app_say(NAME[k - EN_K1], set.se_pre[k - EN_K1] ? "PRE" : "POST");
+            ui.redraw = 1;
+        }
+        return 0;
+    }
     if (ui.page == PG_DROOM) {               /* (DRUM ROOM's: K1..K4 the room, droom_draw) */
         char t[12];
         if (k < EN_K1)
@@ -5044,6 +5102,8 @@ static const char *const HINT[NPAGES][NE] = {
     [PG_DROOM] = {[EN_K1] = "Room's tail length", "Tail's brightness", "Hits' brightness in", "Room's level"},
     [PG_SMOD] = {[EN_PRESET] = "Delay on the tempo", [EN_K1] = "Bass into the echo", "Drums into the echo",
                  "Piano into the echo", "Organ into the echo"},
+    [PG_SSEND] = {[EN_K1] = "Bass send: before or after its level", "Drum send: before or after its level",
+                  "Piano send: before or after its level", "Organ send: before or after its level"},
     [PG_STAPE] = {[EN_K1] = "Tape wobble"},
     [PG_GDISP] = {[EN_PRESET] = "Zoom on what turns", [EN_K1] = "These hints", "Pop-up time"},
     [PG_GMO] = {"Whose loop", "What records", "Right: clear it", "Loop length", "Playback speed", "Glide moves"},
@@ -5369,7 +5429,7 @@ static void rmi_button(uint32_t k)
 static void se_button(uint32_t k)
 {
     if (k == B_SEL)
-        sect_open(ui.page == PG_SIN ? PG_SECHO : ui.page == PG_SECHO ? PG_SMOD : ui.page == PG_SMOD ? PG_STAPE
+        sect_open(ui.page == PG_SIN ? PG_SECHO : ui.page == PG_SECHO ? PG_SMOD : ui.page == PG_SMOD ? PG_SSEND : ui.page == PG_SSEND ? PG_STAPE
                   : ui.page == PG_STAPE ? PG_SVOICE : PG_SIN, k);
     else if (k == B_SAVE)
         app_say("SPACE SOMETHING", "KEEPS ITSELF");
@@ -6892,7 +6952,7 @@ static const uint8_t PAGE_SEC[NPAGES] = {[PG_OSC] = SEC_EDIT, [PG_MIX] = SEC_EDI
                                          [PG_DCH1] = SEC_EDIT, [PG_DCH2] = SEC_EDIT, [PG_DCH3] = SEC_EDIT,
                                          [PG_DCH4] = SEC_EDIT, [PG_DCH5] = SEC_EDIT, [PG_DCH6] = SEC_EDIT, [PG_DMOD] = SEC_FX, [PG_DPAT] = SEC_SEQ, [PG_DSONG] = SEC_ARP, [PG_DPINFO] = SEC_FX, [PG_DSINFO] = SEC_FX,
                                          [PG_DROOM] = SEC_FX, [PG_ATOUCH] = SEC_FX, [PG_WHEELS] = SEC_FX,
-                                         [PG_MHOME] = NSEC};
+                                         [PG_MHOME] = NSEC, [PG_SSEND] = SEC_SEL};
 /* the tabs span the panel's bar (x 2..235), a pixel between each; they end 3 rows over it, as its gaps are wide */
 #define TAB_X(i) (2 + (int32_t)(i) * 235 / NSEC)
 static uint8_t ycol[232] PLAT_POOL;          /* a picture's curve: each column's row */
@@ -7662,6 +7722,31 @@ static void mod_draw(void)
         knob_text(EN_K1 + i, t);
         mod_knob(cx, 86, n > 2u ? 16 : 20, param_get(q, page_rec(ui.page)) - q->lo, q->hi - q->lo, q->lo < 0 ? KF_BIP : 0u,
                  EN_K1 + i, LBL[env][i], t);
+        if (env == 4) {                      /* (ECHO MODS: each send's PRE lamp, ECHO SENDS' switch) */
+            led(cx - 10, 134, set.se_pre[i]);
+            cv_text(cx - 3, 129, &FONT_T, "PRE", set.se_pre[i] ? P_SILK : P_DIM);
+        }
+    }
+}
+/* ECHO SENDS (SEL after ECHO MODS): each send's PRE/POST switch on K1-K4, its PRE lamp lit: PRE takes the send before
+ * its instrument's level and MIX HOME's mute (the echo heard of a muted instrument), POST after them both */
+static void ssend_draw(void)
+{
+    static const char *const LBL[4] = {"BASS SEND", "DRUM SEND", "PIANO SEND", "ORGAN SEND"};
+    uint32_t i;
+    plate("SPACE SOMETHING");
+    dymo(120, 30, "SENDS: PRE / POST", RGB(235, 235, 235));
+    for (i = 0; i < 4u; i++) {
+        const int32_t cx = 10 + 220 * (2 * (int32_t)i + 1) / 8;
+        const uint32_t v = set.se_pre[i];
+        dymo(cx, 62, LBL[i], RGB(235, 235, 235));
+        cv_text(cx - 20, 80, &FONT_T, "POST", v ? P_DIM : P_SILK);   /* (a slide switch, as GLOBAL's: POST left, PRE
+                                              * right) */
+        cv_text(cx + 20 - text_w(&FONT_T, "PRE"), 80, &FONT_T, "PRE", v ? P_SILK : P_DIM);
+        slide_h(cx - 16, 91, 2, (int32_t)v, knob_lit(EN_K1 + i) ? KF_LIT : 0u);
+        tag(cx, 100, EN_K1 + i);
+        led(cx - 8, 124, (int)v);
+        cv_text(cx - 1, 119, &FONT_T, "PRE", set.se_pre[i] ? P_SILK : P_DIM);
     }
 }
 /* PATCH NAME (SEL on the MASTER: the patch's mod, as the Bass Station II has no way to name one): the name's 16
@@ -10957,6 +11042,8 @@ static void panel_draw(void)                 /* the page's section panel, from u
             svoice_draw();
         else if (ui.page == PG_SMOD || ui.page == PG_STAPE)
             mod_draw();
+        else if (ui.page == PG_SSEND)
+            ssend_draw();
         else if (ui.page == PG_ARP)
             arp_draw();
         else if (ui.page == PG_SEQ)
@@ -12260,7 +12347,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
                     t0 = dt_prof_ns();
                     for (i = 0; i < APP_BLOCK; i++) {   /* (the room too, as it was in dt_next) */
                         float ee;
-                        (void)dt_next(1.0f), (void)fx_next(fx.room, 0.0f, gain_now, &ee);
+                        (void)dt_next(1.0f, 1.0f), (void)fx_next(fx.room, 0.0f, gain_now, &ee);
                         fx.room = 0.0f;
                     }
                     e = dt_prof_ns() - t0;

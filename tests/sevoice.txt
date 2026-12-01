@@ -19,6 +19,8 @@ tap SEL
 wait 300
 tap SEL
 wait 300
+tap SEL
+wait 300
 said ECHO TAPE
 tap SEL
 wait 300

@@ -841,7 +841,8 @@ static void dt_cc(uint32_t cc, uint32_t v)
 #define DT_FADE_K 0.98873f
 /* the drums' next output sample at level g (audio interrupt), -1..1 at a full level; their room send, at g too, into
  * the FX bus (bs2_fx.c) */
-static inline float dt_next(float g)
+static inline float dt_next(float g, float lv)   /* (g its gain before the drums' level lv: the dry's, the
+                                              * room's after it; a pre-fader send's before) */
 {
     uint32_t i;
     float s = 0.0f, r = 0.0f;
@@ -899,7 +900,7 @@ static inline float dt_next(float g)
 #ifdef PLAT_HOST
     g *= dt_test_gain;
 #endif
-    fx_room_send(r * g);                     /* (after the drums' level: a post-fader send) */
+    fx_room_send(r * g * lv);                /* (after the drums' level: a post-fader send) */
     return s * g;
 }
 

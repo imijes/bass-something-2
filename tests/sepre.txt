@@ -1,0 +1,86 @@
+# ECHO SENDS' PRE/POST switches (SEL after ECHO MODS: K1-K4): POST, the default, after the instrument's level and MIX
+# HOME's mute; PRE before them, so a muted instrument still feeds the Space Echo. tools/build.py bs2 --host, then from
+# the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/sepre.txt bs2/build/host
+bank_init
+reboot
+wait 600
+listen
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect page 42
+tap SEL
+wait 300
+tap SEL
+wait 300
+tap SEL
+wait 300
+said ECHO MODS
+spin K1 127
+wait 30
+said BASS SEND 127
+tap SEL
+wait 300
+said ECHO SENDS
+turn K1 1
+wait 30
+said BASS SEND PRE
+# MIX HOME: the bass muted, its PRE send still into the echo
+expect modesw 0
+wait 1100
+expect page 59
+key 0 down 100
+wait 30
+key 0 up
+said BASS MUTED
+expect se_in_max >-1
+midi 90 30 7F
+wait 300
+expect se_in_max >200
+midi 80 30 00
+wait 600
+# back to ECHO SENDS: POST again; muted, nothing into the echo
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect page 42
+tap SEL
+wait 300
+tap SEL
+wait 300
+tap SEL
+wait 300
+tap SEL
+wait 300
+said ECHO SENDS
+turn K1 -1
+wait 30
+said BASS SEND POST
+expect modesw 0
+wait 1100
+expect page 59
+expect se_in_max >-1
+midi 90 30 7F
+wait 300
+expect se_in_max <5
+midi 80 30 00
+wait 300
+# the room's sends: off for what MIX HOME mutes (a solo: none of the others' room heard)
+expect page 59
+key 0 down 100
+wait 30
+key 0 up
+said BASS ON
