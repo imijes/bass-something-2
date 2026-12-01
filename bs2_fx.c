@@ -182,9 +182,8 @@ FX_IN float mx_sat(float x)                 /* a soft clip, tanh's kind for colo
 {
     return x >= 1.5f ? 1.0f : x <= -1.5f ? -1.0f : x * (1.0f - 0.148148f * x * x);
 }
-FX_HOT __attribute__((noinline)) static float mx_clip(const mx_drv_t *d, float x) { return d->out * mx_sat(x * d->in); }
-FX_IN float mx_drv(const mx_drv_t *d, float x) { return d->in > 0.0f ? mx_clip(d, x) : x; }   /* (one clip's code for all
-                                              * nine: the RAM code's room) */
+FX_IN float mx_clip(const mx_drv_t *d, float x) { return d->out * mx_sat(x * d->in); }   /* (inline: a few multiplies,
+                                              * no divide, cheaper than a call) */
 FX_HOT __attribute__((noinline)) static float fb_step(float x, uint32_t j, float k, float ch, float cl, float bias,
                                                      float tb)   /* (bias: the sag's, tb its clip's; a block's) */
 {
@@ -205,27 +204,35 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
     float *const ol = mx_src[MXS_ORGL], *const or_ = mx_src[MXS_ORGR];   /* (the mix, left and right, over the organ's
                                               * sides as it goes) */
     const float fbk = p->fbk, ch = p->fch, cl = p->fcl, c = p->ceil, bias = FB_SAG * fb_env, tb = mx_sat(bias);
-    uint32_t i, k, w = lim_w, ramp = 0, drv = 0, odrv = p->od.in > 0.0f, unity = 1;
+    uint32_t i, k, w = lim_w, ramp = 0, odrv = p->od.in > 0.0f, unity = 1;
+    const uint32_t db = p->dv[MX_BASS].in > 0.0f, dd = p->dv[MX_DRUMS].in > 0.0f, dp = p->dv[MX_PIANO].in > 0.0f,
+                   dor = p->dv[MX_ORGAN].in > 0.0f, de = p->dv[MX_ECHO].in > 0.0f;   /* (the strips driven: only theirs
+                                              * through a clip) */
     for (k = 0; k < NMX; k++) {
         gl[k] = p->g[k][0], gr[k] = p->g[k][1], dl[k] = p->dg[k][0], dr[k] = p->dg[k][1];
         ramp |= dl[k] != 0.0f || dr[k] != 0.0f;
-        drv |= p->dv[k].in > 0.0f;
         unity &= gl[k] == 1.0f && gr[k] == 1.0f;
     }
-    unity &= !ramp && !drv;                  /* (the output's drive apart: after the sum) */
-    for (i = 0; i < n; i++) {                /* the mix: at MIX HOME's defaults (every strip whole, each side; no drive)
-                                              * the sum alone, as before it */
+    unity &= !ramp;                          /* (the gains: every strip whole, each side; a drive apart, before them) */
+    for (i = 0; i < n; i++) {                /* the mix: at MIX HOME's defaults (every strip whole, each side) the sum
+                                              * alone, as before it */
         float xb = mx_src[MXS_BASS][i], xd = mx_src[MXS_DRUMS][i], xr = mx_src[MXS_PIANO][i], xe = mx_src[MXS_ECHO][i],
               xol = ol[i], xor = or_[i], l, r, a;
         const float room = mx_src[MXS_ROOM][i];
+        if (db)
+            xb = mx_clip(&p->dv[MX_BASS], xb);
+        if (dd)
+            xd = mx_clip(&p->dv[MX_DRUMS], xd);
+        if (dp)
+            xr = mx_clip(&p->dv[MX_PIANO], xr);
+        if (dor)
+            xol = mx_clip(&p->dv[MX_ORGAN], xol), xor = mx_clip(&p->dv[MX_ORGAN], xor);
+        if (de)
+            xe = mx_clip(&p->dv[MX_ECHO], xe);
         if (unity) {
             const float m = xb + xd + xr + xe + room;
             l = m + xol, r = m + xor;
         } else {
-            if (drv) {                       /* (a drive up somewhere: each strip through its own) */
-                xb = mx_drv(&p->dv[MX_BASS], xb), xd = mx_drv(&p->dv[MX_DRUMS], xd), xr = mx_drv(&p->dv[MX_PIANO], xr);
-                xe = mx_drv(&p->dv[MX_ECHO], xe), xol = mx_drv(&p->dv[MX_ORGAN], xol), xor = mx_drv(&p->dv[MX_ORGAN], xor);
-            }
             l = gl[MX_BASS] * xb + gl[MX_DRUMS] * xd + gl[MX_PIANO] * xr + gl[MX_ORGAN] * xol + gl[MX_ECHO] * xe + room;
             r = gr[MX_BASS] * xb + gr[MX_DRUMS] * xd + gr[MX_PIANO] * xr + gr[MX_ORGAN] * xor + gr[MX_ECHO] * xe + room;
             if (ramp)                        /* (a pan, a level, a mute moving: this block only) */

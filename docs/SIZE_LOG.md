@@ -274,3 +274,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-11-30 | 8f841a8+ | cleanup: se_bq, se_head, b3_bq one copy each (RAM code -1,148 B); vol_turn | 536,632 | -1,244 | 44,932 | 82,392 | +0 | 15,912 | 320,240 |
 | 2026-11-30 | c87579c+ | MASTER last; MIX's knobs and the echo's volume in the motion recorder | 537,204 | +572 | 44,360 | 82,584 | +192 | 15,720 | 320,240 |
 | 2026-11-30 | 0b95fa5+ | echo sends PRE/POST (ECHO SENDS page, PRE lamps); room sends obey MIX mute/solo | 538,232 | +1,028 | 43,332 | 82,616 | +32 | 15,688 | 320,252 |
+| 2026-11-30 | 715fcb7+ | strip drives off the gain path, clip inline; sends and room constant when still | 539,172 | +940 | 42,392 | 82,616 | +0 | 15,688 | 320,256 |

@@ -1923,6 +1923,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         sdk[i] = (ska[i] - se_k[i]) / (float)n;
     for (i = 0; i < 3u; i++)
         rdk[i] = (rka[i] - room_k[i]) / (float)n;
+    const int sramp = sdk[0] != 0.0f || sdk[1] != 0.0f || sdk[2] != 0.0f || sdk[3] != 0.0f || rdk[0] != 0.0f
+                      || rdk[1] != 0.0f || rdk[2] != 0.0f;   /* (a send or the room's on moving: ramped this block;
+                                              * else each a constant, no work a sample) */
     midi_in();
     route_follow();
     bq_follow();                             /* (the bass's part: what the voice played, recording) */
@@ -2074,13 +2077,14 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             dq_sample();
             {
                 const float g = DT_MIX * gain_now, b = s, ji = (float)(i + j),
-                            dp = dt_next(g, lvd * (room_k[0] + rdk[0] * ji)) + dq_click_next() * g;   /* the drums: after the bass's chain, over its
+                            dp = dt_next(g, sramp ? lvd * (room_k[0] + rdk[0] * ji) : lvd * room_k[0]) + dq_click_next() * g;   /* the drums: after the bass's chain, over its
                                                   * level (hits, it sustains), under their own MASTER VOLUME (K2): dp
                                                   * before it */
                 s += dp * lvd;
                 mix_bass[i + j] = b;
-                mix_se[i + j] = bp * (se_k[0] + sdk[0] * ji) + dp * (se_k[1] + sdk[1] * ji);   /* (the Space Echo's
-                                                  * sends: PRE or POST, se_send_aim) */
+                mix_se[i + j] = sramp ? bp * (se_k[0] + sdk[0] * ji) + dp * (se_k[1] + sdk[1] * ji)
+                                      : bp * se_k[0] + dp * se_k[1];   /* (the Space Echo's sends: PRE or POST,
+                                                  * se_send_aim) */
             }
             mix_pre[i + j] = s;              /* (the RMI's yet to come: the sample and its room sends kept till then) */
             mix_send[i + j] = fx.room;
@@ -2107,6 +2111,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                                               * across the block as it went); then the FX bus's returns (the last
                                               * block's: fx_take), on the master */
         const float rvp = RMI_MIX * 0.3f, dg = (gain_now - g0) / (float)n;   /* (before their own volumes: lv) */
+        const float rm_k = RMI_SEND * room_k[1], om_k = B3_ROOM_SEND * room_k[2];   /* (the room's sends, still: a
+                                              * block's constants) */
 #if BS2_B3
         const float ovp = RMI_MIX * 0.3f * (opatch.vol_soft ? 0.5f : 1.0f);   /* (the organ's VOLUME tab SOFT: 6 dB down) */
 #endif
@@ -2153,9 +2159,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #endif
             float e;
             const float fi = (float)i,
-                        ret = fx_take(i, mix_send[i] + (r * RMI_SEND * (room_k[1] + rdk[1] * fi)
-                                                        + o * B3_ROOM_SEND * (room_k[2] + rdk[2] * fi)) * room_test,
-                                      mix_se[i] + rp * (se_k[2] + sdk[2] * fi) + op * (se_k[3] + sdk[3] * fi), &e);
+                        ret = sramp ? fx_take(i, mix_send[i] + (r * RMI_SEND * (room_k[1] + rdk[1] * fi)
+                                                                + o * B3_ROOM_SEND * (room_k[2] + rdk[2] * fi)) * room_test,
+                                              mix_se[i] + rp * (se_k[2] + sdk[2] * fi) + op * (se_k[3] + sdk[3] * fi), &e)
+                                    : fx_take(i, mix_send[i] + (r * rm_k + o * om_k) * room_test,
+                                              mix_se[i] + rp * se_k[2] + op * se_k[3], &e);
             mx_src[MXS_BASS][i] = mix_bass[i], mx_src[MXS_DRUMS][i] = mix_pre[i] - mix_bass[i], mx_src[MXS_PIANO][i] = r;
             mx_src[MXS_ORGL][i] = o + sd, mx_src[MXS_ORGR][i] = o - sd, mx_src[MXS_ECHO][i] = e, mx_src[MXS_ROOM][i] = ret - e;
             if (u && !ur)                    /* (the ring wrapped: from here) */
