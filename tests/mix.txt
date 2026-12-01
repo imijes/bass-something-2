@@ -135,8 +135,9 @@ midi 80 30 00
 midi 80 37 00
 midi 80 3C 00
 wait 600
-# MASTER last (after the mix, FEEDBACK and the limiter): the FM-1's knob down, FEEDBACK ringing by itself unheard; up,
-# heard
+# MASTER last, the platform's (plat_usb_audio_full): the FM-1's knob down, the mix (USB's master, a line out) still at
+# full, FEEDBACK ringing by itself in it
+expect usb_audio_full 1
 master 0
 spin PRESET 127
 wait 30
@@ -144,11 +145,7 @@ said FEEDBACK 127
 wait 3000
 expect mix_pkr >-1
 wait 500
-expect mix_pkr <2
-master 4095
-wait 300
-expect mix_pkr >-1
-wait 500
 expect mix_pkr >20
+master 4095
 spin PRESET -127
 wait 300

@@ -1887,7 +1887,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     float gl = glide_coef(patch.glide), dc = env_coef(1.2f, CTRL_RATE), sg;
     float hu = env_coef(30.0f, CTRL_RATE), hd = env_coef(60.0f, CTRL_RATE), rs = (float)patch.reso / 127.0f;
     float gain = OUT_FS * MX_HEAD;           /* (the instruments, the echo and the room at MASTER's full, under the mix's
-                                              * headroom: the knob last, after MIX HOME's mix and limiter, mx_block's mv) */
+                                              * headroom: the knob last, on the headphones and the speaker alone: plat_usb_audio_full) */
     float r1 = 12.0f * ((float)patch.range1 - RANGE_8), r2 = 12.0f * ((float)patch.range2 - RANGE_8);
     /* the distortion: a tanh after the amplifier (ADAA), into it up to 16 times, made up after it about as loud */
     float dg = 1.0f + (float)patch.dist * (15.0f / 127.0f), dm = fm_rsqrtf(1.0f + 0.25f * (dg - 1.0f));
@@ -2144,11 +2144,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         mp.fch = 0.07f * fm_exp2f(((float)set.mix_tone - 64.0f) * (4.0f / 64.0f));   /* (about 500 Hz .. 8 kHz) */
         mp.fcl = 0.125f * mp.fch;
         mp.ceil = lim_ceil() * MX_HEAD;     /* (the limiter's ceiling at the headroom's level; made up after it, mv) */
-        {                                    /* MASTER: the FM-1's knob, last; across the block from where it was */
-            static float mv = -1.0f;
-            const float to = (float)master_q12 / 4096.0f;
-            mp.mv0 = (mv < 0.0f ? to : mv) * (1.0f / MX_HEAD), mp.mv1 = (mv = to) * (1.0f / MX_HEAD);
-        }
+        mp.mv0 = mp.mv1 = 1.0f / MX_HEAD;    /* (the headroom made up: the line out, USB's, at full; MASTER after it, the
+                                              * platform's, on the headphones and the speaker alone) */
         if (!set.mix_fb)                     /* (off: the loop empty, to start clean) */
             mx_fb_clear();
         for (i = 0; i < n; i++) {            /* the strips' sources, the USB audio's stems (the mix: mx_block, after) */
@@ -2648,6 +2645,8 @@ void app_init(void)
 #endif
     dt_init();
     dq_init();
+    plat_usb_audio_full(1);                  /* the USB audio's master at full (a line out: the mix's limiter its ceiling),
+                                              * MASTER on the headphones and the speaker alone */
     (void)plat_cpu2_set(1);                  /* the second core, for the RMI's block (rmi_job): at power-on, before the
                                               * audio; one core if it can't */
     if (n < (int)SET_V1_SIZE || set.magic != SET_MAGIC || set.octave < -2 || set.octave > 2 || set.slot >= NSLOTS
