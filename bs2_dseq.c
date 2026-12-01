@@ -1137,7 +1137,7 @@ static int dq_save(void)                     /* 0: done (stopped: the main loop'
         dqm.tune[i] = mo.hv[MO_DTUNE + i];
     }
     dqm.metro = dt.metro;
-    dqm.master = dt.master;
+    dqm.master = mo.hv[MO_MIX + 1];     /* (as the hand left it: MIX HOME's DRUMS level under the motion loop's) */
     dqm.tempo = dt.tempo;
     if (dq_store(&dqm, (uint32_t)sizeof dqm, OBJ_DQ0, dq_sum, DQ_NOBJ) || dq_store(&dsm, (uint32_t)sizeof dsm, OBJ_DS0, ds_sum, DS_NOBJ)
         || dq_store(&pqm_[0], (uint32_t)sizeof pqm_[0], OBJ_PQ0, pq_sum[0], PQ_NOBJ)

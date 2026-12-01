@@ -244,6 +244,8 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
      * one just mixed): down to them before either is out, back up slowly; at 1 with nothing over, a copy */
     t = lim_pk > pk ? lim_pk : pk;
     t = t > c ? c / t : 1.0f;
+    const float dmv = (p->mv1 - p->mv0) / (float)n;
+    float mv = p->mv0;
     if (t > g)                               /* (up: LIM_REL's pace, a block's worth) */
         t = g + (t - g) * ((float)n * LIM_REL);
     dg = (t - g) / (float)n;
@@ -252,7 +254,8 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
             const float x0 = lim_d[0][w], x1 = lim_d[1][w];
             lim_d[0][w] = ol[i], lim_d[1][w] = or_[i];
             w = w + 1u < LIM_D ? w + 1u : 0u;
-            lr[2u * i] = (int32_t)x0, lr[2u * i + 1u] = (int32_t)x1;
+            lr[2u * i] = (int32_t)(x0 * mv), lr[2u * i + 1u] = (int32_t)(x1 * mv);   /* (MASTER, last) */
+            mv += dmv;
         }
     else
         for (i = 0; i < n; i++) {
@@ -260,7 +263,8 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
             lim_d[0][w] = ol[i], lim_d[1][w] = or_[i];
             w = w + 1u < LIM_D ? w + 1u : 0u;
             g += dg;
-            lr[2u * i] = (int32_t)x0, lr[2u * i + 1u] = (int32_t)x1;
+            lr[2u * i] = (int32_t)(x0 * mv), lr[2u * i + 1u] = (int32_t)(x1 * mv);
+            mv += dmv;
         }
 #ifdef PLAT_HOST
     for (i = 0; i < n; i++) {

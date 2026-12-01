@@ -989,9 +989,13 @@ static void seq_beat(void)                   /* a 16th of the arp's rhythm, the 
 #define MO_CELLS 16u                         /* GLOBAL MOTION's bars drawn: a cell each, past 16 a few bars each */
 #define MO_TOUCH_MS 300u                     /* a hand on it holds the loop's moves off so long after its last */
 #define MO_NSE 10u                           /* the Space Echo's (MO_SE_AT) */
+#define MO_NMIX 18u                          /* MIX HOME's (mo_ref): the bass's, the drums', the piano's and the echo's
+                                              * levels (the organ's: MO_OVOL), the five pans, the five drives, FEEDBACK, TONE,
+                                              * the output's DRIVE, the limiter's ceiling */
 enum { MO_CUTOFF, MO_RESO, MO_RHY, MO_AOCT, MO_DVOL, MO_DTUNE = MO_DVOL + NDT, MO_SE = MO_DTUNE + NDT, MO_ORG = MO_SE + MO_NSE,
-       MO_OVOL = MO_ORG + 36, MO_OCAN, MO_ROLL, MO_PAT = MO_ROLL + 1 + NDT };   /* (MO_ORG: the organ's drawbars, its four sets'
-                                              * nine; MO_OVOL its volume, MO_OCAN its CANCEL held) */         /* its
+       MO_OVOL = MO_ORG + 36, MO_OCAN, MO_MIX, MO_ROLL = MO_MIX + MO_NMIX, MO_PAT = MO_ROLL + 1 + NDT };   /* (MO_ORG: the
+                                              * organ's drawbars, its four sets' nine; MO_OVOL its volume, MO_OCAN its CANCEL
+                                              * held; MO_MIX MIX HOME's) */         /* its
                                               * values (mo_ref), then the roll: MO_ROLL off, MO_ROLL + 1 + the drum on (its
                                               * velocity, the accent's bit 7); a drum pattern cued (its number) */
 #define MO_NT (MO_ROLL + 2)                  /* what a hand holds: the values, the roll, the patterns */
@@ -1021,8 +1025,10 @@ static const uint8_t PROX_CCW[PROX_N] = {3, 8, 7, 3, 3, 5, 5, 5, 5, 5, 5, 5, 5, 
                                         6};
 _Static_assert(sizeof PROX_CCW == PROX_N, "a span each");
 static int prox_calibrating(void);
-#define MO_INST(g) ((g) < MO_DVOL ? 0u : (g) < MO_SE || (g) >= MO_ROLL ? 1u : (g) < MO_ORG ? 2u : 3u)   /* the bass's, the
-                                              * drums', the echo's, the organ's */
+#define MO_INST(g) ((g) < MO_DVOL ? 0u : (g) < MO_SE || (g) >= MO_ROLL ? 1u : (g) < MO_ORG ? 2u : (g) < MO_MIX ? 3u : 4u)   /* the
+                                              * bass's, the drums', the echo's, the organ's, MIX HOME's */
+#define MO_NINST 5u
+#define MO_ALL MO_NINST                      /* (mo_clear's: every instrument's; MO_ALL + 1: the piano's, none) */
 static b3_patch_t opatch;                    /* (bs2_organ.c's: the organ's drawbars the loop moves) */
 static volatile uint8_t o_sent;
 static uint8_t *o_bars_of(b3_patch_t *p, uint32_t i)   /* p's set i: the upper's A#, B, the lower's A#, B */
@@ -1058,7 +1064,7 @@ static struct {
  * CLEAR are of (0 all, then the bass's, the drums', the echo's); LANES what of it records (0 all; MO_INST's order);
  * LENGTH the loop's (0 AUTO: the first pass's; else 1, 2, 4, 8, 16, 32 or 64 bars); SPEED its playback's (½, 1, 2 times the
  * clock); SMOOTH a glide from move to move (0 off .. 10, about 0.8 s); CLEAR turned sets nothing */
-static struct { uint8_t mfor, lane[4], clear, len, speed, smooth; } mom = {.speed = 1};
+static struct { uint8_t mfor, lane[MO_NINST], clear, len, speed, smooth; } mom = {.speed = 1};
 #define MO_NLEN 8u
 static const uint8_t MO_LEN_BARS[MO_NLEN] = {0, 1, 2, 4, 8, 16, 32, 64};
 static const float MO_SPD[3] = {0.5f, 1.0f, 2.0f};
@@ -1076,6 +1082,8 @@ static int mo_lane(uint32_t g)               /* move g's lane on (LANES) */
         return g == l - 1u;
     if (w == 2u)
         return g - MO_SE == l - 1u;
+    if (w == 4u)                             /* (MIX's: LEVELS, PANS, DRIVES, then the master's four, each its own) */
+        return l <= 3u ? (g - MO_MIX < 4u ? 1u : (g - MO_MIX - 4u) / 5u + 2u) == l : g - MO_MIX == l + 10u;
     if (w == 3u)
         return g == MO_OVOL ? l == 14u : g == MO_OCAN ? l == 15u : l <= 4u ? (g - MO_ORG) / 9u == l - 1u : l < 14u && (g - MO_ORG) % 9u == l - 5u;   /* (a set; a footage, in
                                               * each set) */
@@ -1846,7 +1854,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     float l1 = (float)patch.lvl1 / 127.0f, l2 = (float)patch.lvl2 / 127.0f, ls = (float)patch.lvl_sub / 127.0f;
     float gl = glide_coef(patch.glide), dc = env_coef(1.2f, CTRL_RATE), sg;
     float hu = env_coef(30.0f, CTRL_RATE), hd = env_coef(60.0f, CTRL_RATE), rs = (float)patch.reso / 127.0f;
-    float gain = (float)master_q12 / 4096.0f * OUT_FS;   /* MASTER, read once a block */
+    float gain = OUT_FS;                     /* (the instruments, the echo and the room at MASTER's full: the knob last,
+                                              * after MIX HOME's mix and limiter, mx_block's mv) */
     float r1 = 12.0f * ((float)patch.range1 - RANGE_8), r2 = 12.0f * ((float)patch.range2 - RANGE_8);
     /* the distortion: a tanh after the amplifier (ADAA), into it up to 16 times, made up after it about as loud */
     float dg = 1.0f + (float)patch.dist * (15.0f / 127.0f), dm = fm_rsqrtf(1.0f + 0.25f * (dg - 1.0f));
@@ -2084,6 +2093,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         mp.fch = 0.07f * fm_exp2f(((float)set.mix_tone - 64.0f) * (4.0f / 64.0f));   /* (about 500 Hz .. 8 kHz) */
         mp.fcl = 0.125f * mp.fch;
         mp.ceil = lim_ceil();
+        {                                    /* MASTER: the FM-1's knob, last; across the block from where it was */
+            static float mv = -1.0f;
+            const float to = (float)master_q12 / 4096.0f;
+            mp.mv0 = mv < 0.0f ? to : mv, mp.mv1 = mv = to;
+        }
         if (!set.mix_fb)                     /* (off: the loop empty, to start clean) */
             mx_fb_clear();
         for (i = 0; i < n; i++) {            /* the strips' sources, the USB audio's stems (the mix: mx_block, after) */
@@ -2220,14 +2234,20 @@ static void patch_fill(patch_t *p, uint32_t from)   /* the bytes from FROM on: 0
 }
 
 /* --------------------------------------------------------------- settings --- */
-static void mo_hand_set(settings_t *s)       /* the Space Echo's knobs in s as the hand left them, under the motion loop's */
+static uint8_t *mo_mix_ref(uint32_t j);
+static void mo_hand_set(settings_t *s)       /* the Space Echo's knobs and MIX HOME's in s as the hand left them, under the motion loop's */
 {
     uint32_t i;
     if (mo.n)
         for (i = 0; i < MO_NSE; i++)
             ((uint8_t *)s)[MO_SE_AT[i]] = mo.hv[MO_SE + i];
-    if (mo.n)
-        s->b3vol_off = mo.hv[MO_OVOL];       /* (the organ's volume too) */
+    if (mo.n) {
+        uint8_t *const base = (uint8_t *)&set;
+        s->b3vol_off = mo.hv[MO_OVOL];       /* (the organ's volume too; MIX HOME's, the drums' level apart: theirs) */
+        for (i = 0; i < MO_NMIX; i++)
+            if (mo_mix_ref(i) != &dt.master)
+                ((uint8_t *)s)[mo_mix_ref(i) - base] = mo.hv[MO_MIX + i];
+    }
 }
 static int set_store(void)                   /* the settings into the store: 0 done */
 {
@@ -3204,7 +3224,7 @@ static void *page_rec(uint32_t g)            /* what a page's encoders set: the 
 }
 /* GLOBAL MOTION's encoders (knob_param: in mom, page_rec); LANES the instrument FOR picks's */
 #define MF(f) (uint8_t)offsetof(__typeof__(mom), f)
-static const char *const MO_FOR_NAME[5] = {"ALL", "BASS", "DRUMS", "ECHO", "ORGAN"};
+static const char *const MO_FOR_NAME[1 + MO_NINST] = {"ALL", "BASS", "DRUMS", "ECHO", "ORGAN", "MIX"};
 static const char *const MO_LEN_NAME[MO_NLEN] = {"AUTO", "1 BAR", "2 BARS", "4 BARS", "8 BARS", "16 BARS", "32 BARS", "64 BARS"};
 static const char *const MO_SPD_NAME[3] = {"HALF", "1X", "DOUBLE"};
 static const char *const MO_SM_NAME[11] = {"OFF", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
@@ -3213,16 +3233,18 @@ static const char *const MO_LN_BASS[1 + MO_DVOL] = {"ALL", "FREQUENCY", "RESONAN
 static const char *const MO_LN_DRUM[5] = {"ALL", "VOLUMES", "TUNINGS", "ROLL", "PATTERNS"};
 static const char *const MO_LN_ECHO[1 + MO_NSE] = {"ALL", "INTENSITY", "REPEAT RATE", "INPUT", "MODE", "REVERB",
                                                     "ECHO", "BASS SEND", "DRUM SEND", "PIANO SEND", "WOW"};   /* (MO_SE_AT's) */
+static const char *const MO_LN_MIX[8] = {"ALL", "LEVELS", "PANS", "DRIVES", "FEEDBACK", "TONE", "OUT DRIVE", "CEILING"};
 static const char *const MO_LN_ORG[16] = {"ALL", "UPPER A#", "UPPER B", "LOWER A#", "LOWER B", "16'", "5 1/3'", "8'", "4'", "2 2/3'", "2'", "1 3/5'", "1 1/3'", "1'", "VOLUME", "CANCEL"};
 static const param_t MO_P[NE] = {
-    [EN_SELECT] = {"FOR", MF(mfor), 0, 4, MO_FOR_NAME}, [EN_PRESET] = {"CLEAR", MF(clear), 0, 0, 0},
+    [EN_SELECT] = {"FOR", MF(mfor), 0, MO_NINST, MO_FOR_NAME}, [EN_PRESET] = {"CLEAR", MF(clear), 0, 0, 0},
     [EN_K1] = {"LENGTH", MF(len), 0, MO_NLEN - 1, MO_LEN_NAME}, [EN_K2] = {"SPEED", MF(speed), 0, 2, MO_SPD_NAME},
     [EN_K3] = {"SMOOTH", MF(smooth), 0, 10, MO_SM_NAME}};   /* (on K2-K4: ENC_MAP; MEMORY a meter at K1's place) */
-static const param_t MO_LANE_P[5] = {{"LANES", MF(lane[0]), 0, 0, MO_LN_ALL},
+static const param_t MO_LANE_P[1 + MO_NINST] = {{"LANES", MF(lane[0]), 0, 0, MO_LN_ALL},
                                      {"LANES", MF(lane[0]), 0, MO_DVOL, MO_LN_BASS},
                                      {"LANES", MF(lane[1]), 0, 4, MO_LN_DRUM},
                                      {"LANES", MF(lane[2]), 0, MO_NSE, MO_LN_ECHO},
-                                     {"LANES", MF(lane[3]), 0, 15, MO_LN_ORG}};
+                                     {"LANES", MF(lane[3]), 0, 15, MO_LN_ORG},
+                                     {"LANES", MF(lane[4]), 0, 7, MO_LN_MIX}};
 
 static int32_t param_get(const param_t *q, const void *p)
 {
@@ -3926,7 +3948,7 @@ static int knob_turn(uint32_t k, int32_t e)
         const uint32_t was = mom.speed;
         if (k == EN_PRESET) {
             if (e > 0)
-                mo_clear(mom.mfor ? mom.mfor - 1u : 4u);
+                mo_clear(mom.mfor ? mom.mfor - 1u : MO_ALL);
             return 0;
         }
         if (!q->name)
@@ -5161,6 +5183,7 @@ static const char *btn_hint(uint32_t k)      /* button k's, pressed on this page
                : k == B_SAVE ? "Save: PRESET picks where" : k == B_HOME ? "Organ Home" : 0;
     if (own && ui.page == PG_MHOME && k != B_GLO)   /* (MIX HOME's: mix_button) */
         return k == B_SEL ? "SEL tap: Levels, Pan, Drive, Master" : k == B_HOME ? "Mix Home" : k == B_SAVE ? "Mix keeps itself"
+               : k == B_REC ? "REC + OCT-: motion, OCT+: clear"
                : "Unused here, keys: mute / solo";
     if (own && k != B_REC && ui.se && (SE_PAGE(ui.page) || ui.page < PG_HOME))   /* (the Space Echo's: its panels,
                                               * se_button) */
@@ -5479,11 +5502,18 @@ static void mo_del(uint32_t i)               /* the motion's move i out */
     mo.n--;
 }
 static uint32_t mo_bar(void);
+static uint8_t *mo_mix_ref(uint32_t j)       /* MIX HOME's value j (MO_NMIX's order) */
+{
+    static uint8_t *const LV[4] = {&set.bvol_off, &dt.master, &set.rvol_off, &set.se_vol_off};
+    static uint8_t *const MS[4] = {&set.mix_fb, &set.mix_tone, &set.mix_odrive, &set.mix_ceil};
+    return j < 4u ? LV[j] : j < 9u ? &set.mix_pan[j - 4u] : j < 14u ? &set.mix_drive[j - 9u] : MS[j - 14u];
+}
 static uint8_t *mo_ref(uint32_t g)           /* value g's */
 {
     return g < MO_DVOL ? (uint8_t *)&patch + MO_BASS_AT[g] : g < MO_DTUNE ? &dt.vol[g - MO_DVOL]
          : g < MO_SE   ? &dt.tune[g - MO_DTUNE] : g < MO_ORG ? (uint8_t *)&set + MO_SE_AT[g - MO_SE]
-         : g == MO_OVOL ? &set.b3vol_off : g == MO_OCAN ? &ui.ocan : &o_bars_of(&opatch, (g - MO_ORG) / 9u)[(g - MO_ORG) % 9u];
+         : g == MO_OVOL ? &set.b3vol_off : g == MO_OCAN ? &ui.ocan : g >= MO_MIX ? mo_mix_ref(g - MO_MIX)
+         : &o_bars_of(&opatch, (g - MO_ORG) / 9u)[(g - MO_ORG) % 9u];
 }
 static int mo_in(uint32_t t, float a, float p) { return p >= a ? t > a && t <= p : t > a || t <= p; }   /* in (a, p] */
 static void mo_put(float p, uint32_t g, uint32_t v)   /* a move in, in time's order */
@@ -5590,7 +5620,7 @@ static void mo_step(void)                    /* each look at the buttons: the mo
                 MO_SET(mo.sm_on, e.tgt);
             } else if (e.tgt < MO_ROLL) {
                 *mo_ref(e.tgt) = mo.lv[e.tgt] = e.v;
-                o_sent |= e.tgt >= MO_ORG;       /* (a drawbar: to the organ) */
+                o_sent |= MO_INST(e.tgt) == 3u;   /* (a drawbar: to the organ) */
             }
             else if (e.tgt > MO_ROLL)        /* (its hits not recorded into the pattern: the loop's) */
                 dq_cmd(DQC_ROLL, e.tgt - MO_ROLL - 1u, e.v | 1u << 8);
@@ -5611,29 +5641,29 @@ static void mo_step(void)                    /* each look at the buttons: the mo
                     MO_CLR(mo.sm_on, g);
                 }
                 *mo_ref(g) = mo.lv[g] = (uint8_t)(mo.sm_v[g] + 0.5f);
-                o_sent |= g >= MO_ORG;
+                o_sent |= MO_INST(g) == 3u;
             }
         ui.redraw = 1;
     }
     mo.sm_at = now;
 }
-static void mo_clear(uint32_t w)              /* instrument w's moves (MO_INST's; 4 all; 5 the piano's, none), its knobs as
-                                              * the hand left them; said cleared, or empty */
+static void mo_clear(uint32_t w)              /* instrument w's moves (MO_INST's; MO_ALL all; MO_ALL + 1 the piano's, none),
+                                              * its knobs as the hand left them; said cleared, or empty */
 {
-    static const char *const NAME[6] = {"BASS MOTION", "DRUM MOTION", "ECHO MOTION", "ORGAN MOTION", "MOTION",
-                                        "PIANO MOTION"};
+    static const char *const NAME[MO_ALL + 2u] = {"BASS MOTION", "DRUM MOTION", "ECHO MOTION", "ORGAN MOTION", "MIX MOTION",
+                                                  "MOTION", "PIANO MOTION"};
     uint32_t i, g, n = mo.n;
     for (i = mo.n; i-- > 0u;)
-        if (w == 4u || MO_INST(mo_ev[i].tgt) == w)
+        if (w == MO_ALL || MO_INST(mo_ev[i].tgt) == w)
             mo_del(i);
     if (mo.n != n) {
         for (g = 0; g < MO_ROLL; g++)
-            if (w == 4u || MO_INST(g) == w) {
+            if (w == MO_ALL || MO_INST(g) == w) {
                 *mo_ref(g) = mo.lv[g] = mo.hv[g];
-                o_sent |= g >= MO_ORG;
+                o_sent |= MO_INST(g) == 3u;
                 MO_CLR(mo.sm_on, g);
             }
-        if ((w == 1u || w == 4u) && dq.roll_mo)
+        if ((w == 1u || w == MO_ALL) && dq.roll_mo)
             dq_cmd(DQC_ROLLOFF, 0, 0);
     }
     if (!mo.n)
@@ -5692,7 +5722,7 @@ static void mo_cmd(int clear)                /* REC + OCT-: recording on or off;
 {
     char t[12];
     if (clear) {                             /* the instrument on screen's */
-        mo_clear(ui.drum ? 1u : ui.se ? 2u : ui.b3 ? 3u : ui.rmi ? 5u : 0u);
+        mo_clear(ui.mix ? 4u : ui.drum ? 1u : ui.se ? 2u : ui.b3 ? 3u : ui.rmi ? MO_ALL + 1u : 0u);
         return;
     }
     if (!mo.rec) {
@@ -5861,6 +5891,8 @@ static void hold_tap(uint32_t k)
         o_button(k);
     else if (k == B_GLO && ui.drum && !RND_PAGE(ui.page))
         dt_button(k);
+    else if (k == B_REC && ui.page == PG_MHOME)   /* (MIX HOME's REC: the motion recorder's alone) */
+        app_say("MOTION", "REC + OCT- RECORDS");
     else if (k == B_REC && ui.drum && (ui.page != PG_GCONN || !FM1B_BLE_CENTRAL || set.ble_off))
         dt_rec_tap();
     else if (k == B_ARP && ui.b3)            /* the organ's: its Leslie's speed */
@@ -6360,9 +6392,10 @@ static uint32_t btn_live(void)
 {
     const uint32_t all = (1u << NB) - 1u, oct = 1u << B_OCTDN | 1u << B_OCTUP,
                    both = 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | oct;
-    if (ui.page == PG_MHOME)                 /* (MIX HOME's: SEL its views, HOME, GLO; the octaves only for the keys a lock
+    if (ui.page == PG_MHOME)                 /* (MIX HOME's: SEL its views, HOME, GLO, REC; the octaves only for the keys a lock
                                               * holds to an instrument) */
-        return 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | (ui.klock ? oct : 0u);
+        return 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | (ui.klock ? oct : 0u);   /* (REC: the motion
+                                              * recorder's) */
     if (!ui.rmi || ui.drum || RND_PAGE(ui.page))
         return all;
     return ui.se ? both : both | 1u << B_SAVE | 1u << B_PLAY | 1u << B_SEQ;
@@ -6521,8 +6554,8 @@ static void input(void)
             prox_cal();
         else if (k == B_SEL && ui.page == PG_GAUD)   /* GLO AUDIO's, in any mode: Bluetooth audio */
             bta_button();
-        else if (ui.page == PG_MHOME && k != B_HOME && k != B_GLO && k != B_OCTDN && k != B_OCTUP)
-            mix_button(k);
+        else if (ui.page == PG_MHOME && k != B_HOME && k != B_GLO && k != B_REC && k != B_OCTDN && k != B_OCTUP)
+            mix_button(k);                   /* (REC: its hold, the motion recorder's REC + OCT-/+) */
         else if (ui.drum && k != B_HOME && k != B_REC && k != B_GLO
             && !(RND_PAGE(ui.page) && (k == B_SEL || k == B_FX || k == B_SAVE)))   /* (the RND pages keep their own) */
             dt_button(k);

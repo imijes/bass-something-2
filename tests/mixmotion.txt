@@ -1,0 +1,90 @@
+# The motion recorder on MIX HOME (mo_step, MO_MIX): REC + OCT- records its knobs (here BASS's pan) over the drums'
+# clock; the loop plays the move back once the hand lets go; REC + OCT+ on MIX HOME clears MIX's moves, the pan back as
+# the hand left it. tools/build.py bs2 --host, then from the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/mixmotion.txt bs2/build/host
+wait 600
+listen
+tap HOME
+wait 2500
+expect drum 1
+tap REC
+wait 30
+tap PLAY
+wait 500
+expect dt_run 1
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect page 59
+tap SEL
+wait 30
+said MIX PAN
+expect mix_pan0 64
+press REC
+wait 50
+tap OCT-
+wait 50
+release REC
+wait 50
+said MOTION RECORDING
+wait 300
+turn K1 -20
+wait 30
+expect mix_pan0 44
+wait 2500
+press REC
+wait 50
+tap OCT-
+wait 50
+release REC
+wait 50
+said MOTION
+# the hand back to the middle; the loop, passing its move, pans it again
+turn K1 20
+wait 30
+expect mix_pan0 64
+wait 7000
+expect mix_pan0 44
+# REC + OCT+ on MIX HOME: MIX's moves cleared, the pan as the hand left it
+press REC
+wait 50
+tap OCT+
+wait 50
+release REC
+wait 50
+said MIX MOTION CLEARED
+expect mix_pan0 64
+# ECHO HOME's SELECT (its own volume, MIX HOME's ECHO level) recorded too: the loop not empty
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect page 42
+press REC
+wait 50
+tap OCT-
+wait 50
+release REC
+wait 50
+said MOTION RECORDING
+wait 300
+turn SELECT -10
+wait 2500
+press REC
+wait 50
+tap OCT-
+wait 50
+release REC
+wait 50
+said MOTION

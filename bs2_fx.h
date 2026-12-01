@@ -109,6 +109,7 @@ typedef struct {
     mx_drv_t dv[NMX], od;                    /* the strips' drives, the output's */
     float fbk, fch, fcl;                     /* FEEDBACK: its gain (0: off), its band's two one-poles' steps */
     float ceil;                              /* the limiter's ceiling */
+    float mv0, mv1;                          /* MASTER's gain at the block's start and end (last of all) */
 } mx_par_t;
 extern float mx_src[NMXS][APP_BLOCK];
 extern volatile float lim_g;                 /* the limiter's gain now (MIX HOME shows it) */

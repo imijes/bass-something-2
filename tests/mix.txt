@@ -135,3 +135,20 @@ midi 80 30 00
 midi 80 37 00
 midi 80 3C 00
 wait 600
+# MASTER last (after the mix, FEEDBACK and the limiter): the FM-1's knob down, FEEDBACK ringing by itself unheard; up,
+# heard
+master 0
+spin PRESET 127
+wait 30
+said FEEDBACK 127
+wait 3000
+expect mix_pkr >-1
+wait 500
+expect mix_pkr <2
+master 4095
+wait 300
+expect mix_pkr >-1
+wait 500
+expect mix_pkr >20
+spin PRESET -127
+wait 300
