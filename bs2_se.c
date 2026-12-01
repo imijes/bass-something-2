@@ -29,7 +29,8 @@ FX_IN float se_target(void)
     return (se.sync_ms > 0.0f ? se.sync_ms : SE_SLOW_MS + (SE_FAST_MS - SE_SLOW_MS) * se.rate) * (BS2_RATE / 1000.0f);
 }
 
-FX_IN float se_bq(se_bq_t *q, float x)
+FX_HOT __attribute__((noinline)) static float se_bq(se_bq_t *q, float x)   /* (one copy for its eleven uses: the RAM
+                                              * code's room) */
 {
     const float y = q->b0 * x + q->s1;
     q->s1 = q->b1 * x - q->a1 * y + q->s2;
@@ -107,7 +108,7 @@ static void se_init(void)
 }
 
 /* a playback head d samples behind the record head: a 4-point Hermite between the tape's samples */
-FX_IN float se_head(float d)
+FX_HOT __attribute__((noinline)) static float se_head(float d)   /* (one copy for the three heads) */
 {
     float p = (float)se.w - d, f;
     int32_t i;

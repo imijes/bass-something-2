@@ -613,7 +613,8 @@ B3_IN float b3_cos(float a)          /* cos of a turn's fraction (0..1) */
 {
     return b3_tab(b3_wave[1], (uint32_t)(a * 4294967040.0f) + 0x40000000u);
 }
-B3_IN float b3_bq(float x, float *s, const float *bb, const float *aa)   /* a biquad (x1 x2 y1 y2) */
+static B3_HOT __attribute__((noinline)) float b3_bq(float x, float *s, const float *bb, const float *aa)   /* a biquad (x1
+                                              * x2 y1 y2; one copy for its seven uses: the RAM code's room) */
 {
     const float y = bb[0] * x + bb[1] * s[0] + bb[2] * s[1] - aa[0] * s[2] - aa[1] * s[3];
     s[1] = s[0], s[0] = x, s[3] = s[2], s[2] = y;

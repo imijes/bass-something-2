@@ -271,3 +271,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-11-30 | b1eef9f+ | v0.9.5: release | 532,276 | +0 | 49,288 | 81,292 | +0 | 17,012 | 316,604 |
 | 2026-11-30 | 1f775d5+ | MIX HOME phase 1: strips (level, pan, mute, solo), look-ahead limiter | 535,604 | +3,328 | 45,960 | 81,740 | +448 | 16,564 | 316,632 |
 | 2026-11-30 | 2df066a+ | MIX HOME phase 2: strip and output DRIVE, FEEDBACK + TONE; the mix in RAM (mx_block), fast path, block limiter | 537,876 | +2,272 | 43,688 | 82,392 | +652 | 15,912 | 320,240 |
+| 2026-11-30 | 8f841a8+ | cleanup: se_bq, se_head, b3_bq one copy each (RAM code -1,148 B); vol_turn | 536,632 | -1,244 | 44,932 | 82,392 | +0 | 15,912 | 320,240 |

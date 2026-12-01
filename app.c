@@ -3885,6 +3885,7 @@ static void rt_set(uint32_t c, int on)
 static void sv_text(uint32_t k, char *t);
 static void dr_text(uint32_t k, char *t);
 static int mix_knob(uint32_t k, int32_t e);
+static void vol_turn(uint32_t c, int32_t e);   /* (an instrument's own volume: MX_*) */
 static void mix_key(uint32_t k);
 static void mix_button(uint32_t k);
 static uint32_t mix_lights(void);
@@ -3950,11 +3951,7 @@ static int knob_turn(uint32_t k, int32_t e)
     }
     if ((ui.page == PG_SHOME || ui.page == PG_SIN || ui.page == PG_SECHO) && k == EN_SELECT) {   /* the echo's own
                                               * volume, its returns' (kept with the GLO settings, under full) */
-        char t[8];
-        e = knob_wide(k, e);
-        set.se_vol_off = (uint8_t)(127 - clamp(127 - (int32_t)set.se_vol_off + e, 0, 127));
-        int_text(127u - set.se_vol_off, t);
-        app_say("ECHO OWN VOLUME", t);
+        vol_turn(MX_ECHO, knob_wide(k, e));
         return 0;
     }
     if ((ui.page == PG_PATCH && k == EN_SELECT) || (ui.page == PG_RSEL && (k == EN_SELECT || k == EN_K4))) {   /* (the
@@ -3962,12 +3959,8 @@ static int knob_turn(uint32_t k, int32_t e)
                                               * MASTER's Volume (on HOME too): the bass's own; RMI PANEL's VOL: the RMI's
                                               * (both kept with the GLO settings, under full); the FM-1's MASTER knob is
                                               * the master over all */
-        uint8_t *off = ui.page == PG_RSEL ? &set.rvol_off : &set.bvol_off;
-        char t[8];
-        e = knob_wide(k, e);                 /* (GLO CONTROLS' Knobs: its speed-up, as every knob's) */
-        *off = (uint8_t)(127 - clamp(127 - (int32_t)*off + e, 0, 127));
-        int_text(127u - *off, t);
-        app_say(ui.page == PG_RSEL ? "PIANO VOLUME" : "BASS VOLUME", t);
+        vol_turn(ui.page == PG_RSEL ? MX_PIANO : MX_BASS, knob_wide(k, e));   /* (GLO CONTROLS' Knobs: its speed-up,
+                                              * as every knob's) */
         return 0;
     }
     if (ui.page == PG_GCLK && k == EN_K2) {  /* the tempo (K2: the knobs right to left), as on ARP: the patch's, MIDI
@@ -8278,6 +8271,15 @@ static void mx_level_set(uint32_t c, int32_t v)
         dt.master = (uint8_t)clamp(v, 0, 127);
     else
         *(c == MX_BASS ? &set.bvol_off : c == MX_PIANO ? &set.rvol_off : c == MX_ORGAN ? &set.b3vol_off : &set.se_vol_off) = off;
+}
+static void vol_turn(uint32_t c, int32_t e)  /* an instrument's own volume turned (each HOME's SELECT), and said */
+{
+    static const char *const SAY[NMX] = {"BASS VOLUME", "DRUMS VOLUME", "PIANO VOLUME", "ORGAN VOLUME", "ECHO OWN VOLUME"};
+    char t[8];
+    mx_level_set(c, (int32_t)mx_level(c) + e);
+    int_text((int32_t)mx_level(c), t);
+    app_say(SAY[c], t);
+    ui.redraw = 1;
 }
 static void mx_pan_text(uint32_t v, char *t)  /* L64 .. C .. R63 */
 {

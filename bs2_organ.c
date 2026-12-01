@@ -304,11 +304,7 @@ static int o_turn(uint32_t k, int32_t e)
         const int view = ui.page == PG_OBARS && ui.oview;
         const int32_t b = view ? V1[k] : V0[k];
         if (k == EN_SELECT) {                /* (its own volume, as every HOME's: upside down, b3vol_off) */
-            char t[8];
-            e = knob_wide(k, e);
-            set.b3vol_off = (uint8_t)(127 - clamp(127 - (int32_t)set.b3vol_off + e, 0, 127));
-            int_text(127u - set.b3vol_off, t);
-            app_say("ORGAN VOLUME", t);
+            vol_turn(MX_ORGAN, knob_wide(k, e));
             return 0;
         }
         if (k == EN_PRESET) {                /* (the preset, on every view: its sound at once) */
@@ -381,10 +377,7 @@ static int o_turn(uint32_t k, int32_t e)
             organ_changed();
             app_say("SWELL REST", t);
         } else if (k == EN_K4) {             /* (its volume: a setting, kept with GLO's; SAVE stays dark) */
-            set.b3vol_off = (uint8_t)(127 - clamp(127 - (int32_t)set.b3vol_off + knob_wide(k, e), 0, 127));
-            int_text(127 - (int32_t)set.b3vol_off, t);
-            ui.redraw = 1;
-            app_say("ORGAN VOLUME", t);
+            vol_turn(MX_ORGAN, knob_wide(k, e));
         } else if (k == EN_K1 || (ui.oles == 0u && (k == EN_K2 || k == EN_K3))) {   /* the CABINET's WIDTH, DRIVE,
                                               * CLICK; the AMP's DRIVE */
             uint8_t *v = ui.oles == 4u || k == EN_K2 ? &opatch.drive : k == EN_K1 ? &opatch.width : &opatch.click;
