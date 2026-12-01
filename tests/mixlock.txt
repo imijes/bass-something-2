@@ -12,10 +12,17 @@ expect modesw 0
 wait 1100
 expect modesw 0
 wait 1100
-expect modesw 0
-wait 1100
-expect modesw 0
-wait 1100
+expect page 52
+# HOME's hints round the modes: on the echo's HOME, MIX next; on MIX HOME, the bass's
+tap HOME
+wait 700
+hint HOME tap: Mix
+wait 2000
+expect page 42
+tap HOME
+wait 700
+hint HOME tap: Bass Something 2
+wait 2000
 expect page 59
 press HOME
 wait 1100

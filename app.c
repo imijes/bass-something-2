@@ -3963,6 +3963,8 @@ static void mix_key(uint32_t k);
 static void mix_button(uint32_t k);
 static uint32_t mix_lights(void);
 static void mix_draw(void);
+static int mix_val_text(uint32_t k, char *t);   /* (MIX HOME's and ECHO SENDS' knobs' values: 0 none) */
+static const char *mix_hint(uint32_t k);
 static int knob_turn(uint32_t k, int32_t e)
 {
     if (ui.page == PG_MHOME)                 /* (MIX HOME's: the strips' levels or pans, the limiter's ceiling) */
@@ -4328,6 +4330,8 @@ static int dt_knobs_split(void)              /* PRESET the left display, ALGO th
 static void knob_text(uint32_t k, char *t)
 {
     const param_t *q;
+    if ((ui.page == PG_MHOME || ui.page == PG_SSEND) && mix_val_text(k, t))   /* (their knobs: knob_turn's own) */
+        return;
     if ((ui.page == PG_GMIDI || ui.page == PG_GCC) && k == EN_K4) {   /* (the organ's channel, stored swapped) */
         t[0] = 0;
         text_cat(t, CHAN_NAME[o_ch(ui.page == PG_GCC ? set.b3_cc_chan : set.b3_chan)]);
@@ -5132,6 +5136,8 @@ static const char *hint_of(uint32_t k)       /* encoder k's here (as its page's 
                : k == EN_PRESET || k == EN_ALGO ? DT_H[ui.dt_fn] : 0;
     if (ui.b3 && ORGAN_PAGE(ui.page))
         return o_hint(k);
+    if (ui.page == PG_MHOME)
+        return mix_hint(k);
     if (ui.page == PG_MIX && k == EN_K4)
         return PW_H[ui.pw_src];
     if (ui.page == PG_FX && k == EN_K4)
@@ -5229,7 +5235,7 @@ static const char *btn_hint(uint32_t k)      /* button k's, pressed on this page
     if (k == B_SEL && ui.page == PG_GCONN)   /* (PROX's, in any mode) */
         return prox_calibrating() ? "SEL tap: Keep PROX range" : "SEL tap: Calibrate PROX";
     if (k == B_HOME && ui.page == mode_home())   /* (on it: the next mode, mode_switch) */
-        return ui.se ? "HOME tap: Bass Something 2" : ui.drum ? "HOME tap: Piano Something 368X"
+        return ui.mix ? "HOME tap: Bass Something 2" : ui.se ? "HOME tap: Mix" : ui.drum ? "HOME tap: Piano Something 368X"
                : ui.b3 ? "HOME tap: Space Something 201" : ui.rmi ? "HOME tap: Organ Something B3"
                : "HOME tap: Drum Something 400";
     const int own = k != B_GLO && k != B_OCTDN && k != B_OCTUP;   /* (GLO and the octaves: as everywhere, below) */
@@ -5984,7 +5990,8 @@ static void hold_tap(uint32_t k)
         hint_show(k);                        /* (its hint again from where it went: the next tap's) */
 }
 
-/* HOME tapped on HOME, or held: the next mode, the synth's, Drum Something's, the RMI's, the organ's, the Space Echo's, round,
+/* HOME tapped on HOME, or held: the next mode, the synth's, Drum Something's, the RMI's, the organ's, the Space Echo's, MIX
+ * HOME's, round,
  * on its HOME. From a
  * HOME, the whole panel, the camera pans down there (mpan_band: the next HOME's panel under this one's), its map after;
  * else at once */
@@ -8489,6 +8496,52 @@ static void mix_key(uint32_t k)
     }
     ui.redraw = 1;
 }
+static int mix_val_text(uint32_t k, char *t)   /* what knob k sets here, as its pop-up shows it */
+{
+    uint32_t c;
+    t[0] = 0;
+    if (ui.page == PG_SSEND) {
+        if (k < EN_K1 || k > EN_K4)
+            return 0;
+        text_cat(t, set.se_pre[k - EN_K1] ? "PRE" : "POST");
+        return 1;
+    }
+    if (k == EN_SELECT) {
+        mx_ceil_text(t);
+        return 1;
+    }
+    if (k == EN_PRESET || (ui.mview == MV_MASTER && k >= EN_K2)) {
+        int_text(*mm_ref(k == EN_PRESET ? 0u : k - EN_K2), t);
+        return 1;
+    }
+    for (c = 0; c < NMX && MX_ENC[c] != k; c++)
+        ;
+    if (c == NMX || ui.mview == MV_MASTER)
+        return 0;
+    if (ui.mview == MV_PAN)
+        mx_pan_text(set.mix_pan[c], t);
+    else
+        int_text((int32_t)(ui.mview == MV_DRIVE ? set.mix_drive[c] : mx_level(c)), t);
+    return 1;
+}
+static const char *mix_hint(uint32_t k)       /* MIX HOME's knobs' hints, by its view */
+{
+    static const char *const H[3][NMX] = {
+        {"Bass level", "Drums level", "Piano level", "Organ level", "Echo level"},
+        {"Bass pan", "Drums pan", "Piano pan", "Organ pan", "Echo pan"},
+        {"Bass drive", "Drums drive", "Piano drive", "Organ drive", "Echo drive"}};
+    static const char *const M[3] = {"Feedback: the mix into itself", "Feedback: the howl's pitch", "Output drive"};
+    uint32_t c;
+    if (k == EN_SELECT)
+        return "Limiter ceiling: the most out";
+    if (k == EN_PRESET)
+        return M[0];
+    if (ui.mview == MV_MASTER)
+        return k >= EN_K2 && k <= EN_K4 ? M[k - EN_K2] : 0;
+    for (c = 0; c < NMX && MX_ENC[c] != k; c++)
+        ;
+    return c < NMX ? H[ui.mview][c] : 0;
+}
 static void mix_button(uint32_t k)
 {
     if (k == B_SEL) {
@@ -8521,6 +8574,8 @@ static void mix_draw(void)
     mx_ceil_text(t + 8);
     cv_text(232 - text_w(&FONT_XS, t), 6, &FONT_XS, t, knob_lit(EN_SELECT) ? P_CYAN : P_SILK);
     tag(232 - text_w(&FONT_XS, t) / 2, 10, EN_SELECT);
+    if (ui.mview != MV_MASTER)               /* (FEEDBACK, PRESET's on every view: MASTER's shows it on K2's knob) */
+        tag(140, 14, EN_PRESET);
     t[0] = 0;
     text_cat(t, "LIMIT ");
     if (gr >= 0.05f) {
