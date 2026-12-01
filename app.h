@@ -201,6 +201,8 @@ void app_ui_init(void);                  /* the first screen, after the splash *
 void app_frame(void);                    /* the UI: input and a redraw, about 60 times a second */
 void app_input_only(void);               /* between frames: input only */
 void app_say(const char *a, const char *b);   /* a short message on the screen and to a screen reader */
+#define APP_CPU_396                      /* CPU BOOST (GLOBAL AUDIO): 396 MHz from the next start, the saved setting's */
+int app_cpu_396(void);
 #define APP_SPEAKER                      /* SPEAKER (GLO AUDIO): the mono sum, BASS+ and OFF, for the speaker alone (bs2_spk.c) */
 #define APP_USB_ROUTE                    /* the computer's USB audio as the external input (OSC MIXER's EXT: plat_usb_audio_route) */
 #define APP_TICK_FAST                    /* CLOCK OUT's ticks to USB at their time, from the 10 kHz tick (plat_midi_rt) */

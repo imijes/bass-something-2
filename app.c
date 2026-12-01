@@ -98,7 +98,8 @@ typedef struct {
                                           * its place in PROX_NAME, 0 off (was spare, 0) */
     uint8_t prox_near, prox_far;         /* its calibration (SEL there): touching's and arm's length's signal, -dBm (0:
                                           * PROX_NEAR, PROX_FAR) */
-    uint8_t spare9;
+    uint8_t cpu_boost;                   /* CPU BOOST (GLOBAL AUDIO): the CPU at 396 MHz from the next start, past the
+                                          * FM-1's stock 360 (app_cpu_396; was spare, 0: off) */
     int8_t at_amt[3];                    /* AFTERTOUCH: pressure on the filter's frequency, on LFO 1 to the pitches, on
                                           * LFO 2's speed, each -63..63 (the Bass Station II's On-Key Aftertouch three) */
     int8_t bend;                         /* WHEELS: the pitch bend's range, -24..24 semitones (negative: reversed) */
@@ -2316,6 +2317,16 @@ static int set_store(void)                   /* the settings into the store: 0 d
         set_kept = s;
     return r;
 }
+int app_cpu_396(void)                        /* CPU BOOST, at the start (APP_CPU_396): the saved settings' (none, or an older
+                                              * record without it: the stock 360) */
+{
+    uint8_t h[offsetof(settings_t, cpu_boost) + 1u];
+    uint32_t magic;
+    if (plat_store_head(OBJ_SETTINGS, h, sizeof h) != (int)sizeof h)
+        return 0;
+    memcpy(&magic, h + offsetof(settings_t, magic), sizeof magic);   /* (byte by byte: the buffer's alignment a byte's) */
+    return magic == SET_MAGIC && h[offsetof(settings_t, cpu_boost)] == 1u;
+}
 static void settings_defaults(settings_t *s)
 {
     memset(s, 0, sizeof *s);                 /* (what isn't set below: 0, the volumes full, the spares clear) */
@@ -3153,7 +3164,8 @@ static const param_t PARAMS[NPAGES][NE] = {
     /* the global settings by what they are about: the clock (the tempo on the display), the sound coming out, how the
      * controls answer; the settings on K3 and K4 (ENC_MAP) */
     [PG_GCLK] = {[EN_K3] = {"SEND CLK", SF(clk_out), 0, 1, OFF_ON}, [EN_K4] = {"SYNC", SF(clock), 0, NCLK - 1, CLK_NAME}},   /* (K2, the tempo: the patch's, knob_param) */
-    [PG_GAUD] = {[EN_K1] = {"SPEAKER", SF(spk), 0, NSPK - 1, SPK_NAME}, [EN_K2] = {"TUNE", SF(tune), -50, 50, 0}},
+    [PG_GAUD] = {[EN_K1] = {"CPU BOOST", SF(cpu_boost), 0, 1, OFF_ON}, [EN_K2] = {"SPEAKER", SF(spk), 0, NSPK - 1, SPK_NAME},
+                 [EN_K3] = {"TUNE", SF(tune), -50, 50, 0}},   /* (CPU BOOST: from the next start, app_cpu_396) */
     [PG_GCTL] = {[EN_K1] = {"VELOCITY", SF(vcurve), 0, NVC - 1, VC_NAME}, [EN_K2] = {"KNOBS", SF(knobs), 0, NKN - 1, KN_NAME},
                  [EN_K3] = {"LOCAL", SF(local), 0, 1, OFF_ON}, [EN_K4] = {"ROUTE", SF(route), 0, NROUTE - 1, ROUTE_NAME}},
     /* (K1 turned and shown as pop_d's: knob_turn, knob_text) */
@@ -3719,7 +3731,7 @@ static const uint8_t ENC_MAP[NPAGES] = {
     [PG_LFO1] = EMAP(EP_SP, 0), [PG_LFO2] = EMAP(EP_SP, 1),   /* Glide, Delay/Speed beside; the mods' LFO, 3 knobs */
     [PG_GMIDI] = EMAP(EP_SAME, 0), [PG_GCC] = EMAP(EP_SAME, 0),   /* the four instruments on K1-K4 */
     [PG_GCONN] = EMAP(EP_SAME, 1),
-    [PG_GCLK] = EMAP(EP_SAME, 0), [PG_GAUD] = EMAP(EP_SAME, 2), [PG_GCTL] = EMAP(EP_SAME, 0), [PG_NAME] = EMAP(EP_SAME, 1),
+    [PG_GCLK] = EMAP(EP_SAME, 0), [PG_GAUD] = EMAP(EP_SAME, 1), [PG_GCTL] = EMAP(EP_SAME, 0), [PG_NAME] = EMAP(EP_SAME, 1),
     [PG_SEQ] = EMAP(EP_ROW, 0),                                /* SEQ, LENGTH, STEP */
     [PG_FMOD] = EMAP(EP_SAME, 3), [PG_EFX] = EMAP(EP_SAME, 2), [PG_XMOD] = EMAP(EP_SAME, 2), [PG_ATOUCH] = EMAP(EP_SAME, 0),
     [PG_AMOD] = EMAP(EP_SAME, 2), [PG_GDISP] = EMAP(EP_SAME, 2), [PG_RPAT] = EMAP(EP_SAME, 1),
@@ -5099,7 +5111,7 @@ static const char *const HINT[NPAGES][NE] = {
     [PG_GCONN] = {[EN_PRESET] = "Bluetooth distance turns it", [EN_K1] = "A USB MIDI device, no computer",
                   "Bluetooth MIDI", "Pressure out as MIDI"},
     [PG_GCLK] = {[EN_K2] = "Speed, BPM", [EN_K3] = "Send MIDI clock", "Clock to follow"},
-    [PG_GAUD] = {[EN_K1] = "The speaker's sound, or off", "Master tune"},
+    [PG_GAUD] = {[EN_K1] = "396 MHz from the next start", "The speaker's sound, or off", "Master tune"},
     [PG_GCTL] = {[EN_K1] = "Touch curve", "Knob speed-up", "Keys play the synth", "Notes piano to bass, or back"},
     [PG_NAME] = {[EN_K1] = "Which letter", "Change it", "Clear to the end"},
     [PG_RVIEW] = {"Piano's volume", "This toggle on or off", "Along the toggles", [EN_K1] = "Bass boost",
@@ -9065,7 +9077,8 @@ static void glo_clock_draw(void)
     print_switch(150, GLO_ROW, EN_K3, "Off", "On", "Send Clk");
     print_knob(208, GLO_ROW, 14, knob_param(EN_K4), EN_K4, 1, "Sync", 0);
 }
-/* GLOBAL AUDIO: Speaker (K1, on K3: its three places) and Tune (K2, on K4), with what the speaker's setting reaches */
+/* GLOBAL AUDIO: CPU BOOST (K1, on K2), Speaker (K2, on K3: its three places) and Tune (K3, on K4), with what the
+ * speaker's setting reaches */
 static void glo_audio_draw(void)
 {
     const int32_t x = 136;
@@ -9099,10 +9112,15 @@ static void glo_audio_draw(void)
     cv_text(x - 37, GLO_ROW - 20, &FONT_T, "Flat", set.spk == SPK_FLAT ? P_SILK : P_DIM);
     cv_text(x - text_w(&FONT_T, "Bass+") / 2, GLO_ROW - 20, &FONT_T, "Bass+", set.spk == SPK_BASS ? P_SILK : P_DIM);
     cv_text(x + 37 - text_w(&FONT_T, "Off"), GLO_ROW - 20, &FONT_T, "Off", set.spk == SPK_OFF ? P_SILK : P_DIM);
-    slide_h(x - 21, GLO_ROW - 9, 3, set.spk, knob_lit(EN_K1) ? KF_LIT : 0u);
-    tag(x, GLO_ROW, EN_K1);
+    slide_h(x - 21, GLO_ROW - 9, 3, set.spk, knob_lit(EN_K2) ? KF_LIT : 0u);
+    tag(x, GLO_ROW, EN_K2);
     print_c(x, GLO_ROW + 18, "Speaker", P_SILK);
-    print_knob(208, GLO_ROW, 14, knob_param(EN_K2), EN_K2, 1, "Tune", 0);
+    print_knob(208, GLO_ROW, 14, knob_param(EN_K3), EN_K3, 1, "Tune", 0);
+    {                                        /* (396 MHz from the next start: its name "Restart" until then) */
+        const int pend = (set.cpu_boost != 0) != (plat_cpu_396() != 0);
+        print_switch(56, GLO_ROW, EN_K1, "Off", "On", "");
+        print_c(56, GLO_ROW + 18, pend ? "Restart" : "CPU Boost", pend ? P_CYAN : P_SILK);
+    }
 }
 /* GLOBAL KEYS: what the keys play and how the keys and knobs answer: Velocity (K1), Knobs (K2), Local (K3) and Route
  * (K4) */

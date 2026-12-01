@@ -194,6 +194,8 @@ static struct {
     float lv[2][9];                          /* each drawbar's level (b3_levels), the upper manual's sounding set's, the
                                               * lower's */
     float perc, perc_k;                      /* its envelope (1 struck .. 0), its fall a step */
+    float sag;                               /* the tired supply's sag on the wheels' targets, the last full step's */
+    uint8_t pw[B3_NK], np;                   /* the wheels the percussion's targets were put on, the last step */
     uint32_t perc_t;                         /* samples since it struck (a chord's keys join it within B3_CH * 8) */
     uint8_t bar[2][9];                       /* the drawbars of the set each manual sounds, 0..8 */
     uint8_t vib[2];                          /* each manual through the scanner (VIBRATO UPPER, LOWER) */
@@ -487,16 +489,44 @@ B3_IN float b3_tri(float a)                 /* a triangle at a turn's fraction (
     a -= a >= 1.0f ? 1.0f : 0.0f;
     return 4.0f * (a < 0.5f ? a : 1.0f - a) - 1.0f;
 }
+static B3_HOT __attribute__((noinline)) void b3_perc_targets(float *tp, float sg)   /* the percussion's level now on the wheels of the keys it struck
+                                              * (still held), at the supply's sag sg; those wheels kept for the next step */
+{
+    const float pl = b3.perc_on ? b3.perc * (1.0f + (b3.perc_fast ? 0.0f : 0.5f) * (1.0f - b3.perc))   /* (slow: its
+                                              * shoulder) */
+                                      * (b3.perc_soft ? B3_PERC_SOFT : B3_PERC_NORM) * sg : 0.0f;
+    uint32_t k;
+    if (pl > 1e-4f)
+        for (k = 0; k < B3_NK; k++)
+            if (b3_bit(b3.pk, k) && b3_held(k)) {
+                const uint32_t w = b3_wheel((int32_t)(B3_K0 + k) + (b3.perc_3rd ? 19 : 12));
+                tp[w] += pl;
+                b3.pw[b3.np++] = (uint8_t)w;
+            }
+}
 static B3_HOT void b3_step(void)             /* a modulation step: each wheel's level to its target over B3_CH; the
-                                              * targets again only when a key or a setting changed (dirty) or the
-                                              * percussion falls */
+                                              * targets again only when a key or a setting changed (dirty); while the
+                                              * percussion falls, its wheels' alone */
 {
     static float tg[B3_NT], td[B3_NT], tp[B3_NT];
-    float pl, load = 0.0f;                   /* (the keys' loudest bars, summed: the tired supply's sag) */
+    float load = 0.0f;                       /* (the keys' loudest bars, summed: the tired supply's sag) */
     uint32_t k, b, w, m;
     const int perc = b3.perc_on && b3.perc > 1e-4f;
     b3.perc = b3.perc > b3.perc_k ? b3.perc - b3.perc_k : 0.0f;   /* (the percussion's fall, a step at a time) */
     b3.perc_t += B3_CH;
+    if (!b3.dirty && perc) {                 /* (the percussion falling, nothing else changed: its wheels' targets alone,
+                                              * each other wheel at its own; not the whole of them again each step) */
+        for (k = 0; k < b3.np; k++)
+            tp[b3.pw[k]] = 0.0f;
+        b3.np = 0;
+        b3_perc_targets(tp, b3.sag);
+        for (k = 0; k < b3.nact; k++) {
+            w = b3.act[k];
+            b3.g[w] = tg[w], b3.d[w] = td[w], b3.dg[w] = b3.dd[w] = 0.0f;
+            b3.dpg[w] = (tp[w] - b3.pg[w]) * (1.0f / B3_CH);
+        }
+        goto rotors;
+    }
     if (!b3.dirty && !perc) {                /* (nothing changed: each wheel at its target, those silent let go) */
         uint32_t n = 0;
         for (k = 0; k < b3.nact; k++) {
@@ -547,12 +577,8 @@ static B3_HOT void b3_step(void)             /* a modulation step: each wheel's 
                     }
             }
     }
-    pl = b3.perc_on ? b3.perc * (1.0f + (b3.perc_fast ? 0.0f : 0.5f) * (1.0f - b3.perc))   /* (slow: its shoulder) */
-                          * (b3.perc_soft ? B3_PERC_SOFT : B3_PERC_NORM) : 0.0f;
-    if (pl > 1e-4f)
-        for (k = 0; k < B3_NK; k++)
-            if (b3_bit(b3.pk, k) && b3_held(k))
-                tp[b3_wheel((int32_t)(B3_K0 + k) + (b3.perc_3rd ? 19 : 12))] += pl;
+    b3.np = 0;
+    b3_perc_targets(tp, 1.0f);
     {                                        /* an overload's cap: past it, the quietest wheels' targets 0 (they fade) */
         uint32_t n = 0;
         for (w = 0; w < B3_NT; w++)
@@ -576,10 +602,12 @@ static B3_HOT void b3_step(void)             /* a modulation step: each wheel's 
                     tg[w] = td[w] = 0.0f;
         }
     }
+    b3.sag = 1.0f;
     if (b3.mq[MJ_SAG] > 0.0f && load > 1.0f) {   /* (the tired supply: the level sagging under a big chord) */
         const float sg = 1.0f / (1.0f + 0.04f * b3.mq[MJ_SAG] * (load - 1.0f));
         for (w = 0; w < B3_NT; w++)
             tg[w] *= sg, td[w] *= sg, tp[w] *= sg;
+        b3.sag = sg;
     }
     b3.nact = 0;
     for (w = 0; w < B3_NT; w++) {
@@ -589,8 +617,7 @@ static B3_HOT void b3_step(void)             /* a modulation step: each wheel's 
         if (tg[w] > 0.0f || b3.g[w] > 0.0f || td[w] > 0.0f || b3.d[w] > 0.0f || tp[w] > 0.0f || b3.pg[w] > 0.0f)
             b3.act[b3.nact++] = (uint8_t)w;
     }
-    if (perc)                                /* (the percussion falling: its targets again next step) */
-        b3.dirty = 1;
+    (void)perc;                              /* (the percussion falling: its wheels' targets alone each step, above) */
 rotors:
     b3.mo_ph += 0.23f * (float)B3_CH / B3_RATE;   /* (the tired motor: slower, lazier, wandering) */
     b3.mo_ph -= b3.mo_ph >= 1.0f ? 1.0f : 0.0f;
