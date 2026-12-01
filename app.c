@@ -1756,8 +1756,10 @@ static void c2_job(uint32_t n)
  * plat_xruns, which a flash write counts too), and the voices are capped a level further (0..3: the RMI's 8, 6, 5, 4; the B3's wheels all, 40, 28, 18), the quietest or oldest
  * going (each its release); under OVL_LO for OVL_BACK_MS, a level back. Its first said (ovl_said: the main loop) */
 #define OVL_HI 0.88f
-#define OVL_HI0 0.80f
-#define OVL_LO 0.60f
+#define OVL_HI0 0.85f                        /* (the first core: dropouts from about 0.88; its render now 0.73-0.80 at work,
+                                              * MIX HOME and all: 0.80 tripped it, a song in) */
+#define OVL_LO 0.78f                         /* (a level back: under it on both a while; 0.60 never came, the cap kept for
+                                              * good) */
 #define OVL_BACK_MS 2000u
 static volatile uint8_t ovl, ovl_said;       /* the level; 1: say it */
 static void ovl_step(float p2, float p0, uint32_t n)   /* the render's, each block: each core's share of it */
