@@ -278,3 +278,6 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-01 | 35bad3d+ | organ percussion: its wheels alone while it falls; CPU BOOST (GLOBAL AUDIO) | 539,768 | +596 | 41,796 | 82,680 | +64 | 15,624 | 320,256 |
 | 2026-12-01 | 17c3570+ | Bluetooth audio out (A2DP) removed; Bluetooth MIDI and PROX kept; FX bus on core 0; organ harmonics regathered | 506,428 | -33,340 | 75,136 | 61,816 | -20,864 | 36,488 | 310,656 |
 | 2026-12-01 | d0f5d29+ | MIX HOME restyled as the Mix Something 850 panel | 507,468 | +1,040 | 74,096 | 61,816 | +0 | 36,488 | 310,656 |
+| 2026-12-01 | fc78374+ | MIX HOME: the 850 drawn from the photo's measurements, on the keys as the other HOMEs | 509,540 | +2,072 | 72,024 | 61,816 | +0 | 36,488 | 310,656 |
+| 2026-12-01 | fc78374+ | MIX HOME: 4 channels + MIX CHANNELS/MIX MODS close-ups, echo sends as REVERB, MASTER REVERB the echo | 512,292 | +2,752 | 69,272 | 61,816 | +0 | 36,488 | 310,656 |
+| 2026-12-01 | fc78374+ | MIX: SEL cycles views (Volume, Space, Pan, Drive, Bus), SPACE tape, no ECHO mods | 512,148 | -144 | 69,416 | 61,816 | +0 | 36,488 | 310,656 |

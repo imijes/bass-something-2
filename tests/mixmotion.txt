@@ -23,7 +23,11 @@ wait 1100
 expect page 59
 tap SEL
 wait 30
-said MIX PAN
+tap SEL
+wait 30
+tap SEL
+wait 30
+expect page 62
 expect mix_pan0 64
 press REC
 wait 50

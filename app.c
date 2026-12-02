@@ -2729,8 +2729,8 @@ static struct {
     uint8_t osel2;                       /* (SEL on DRAWBARS: the other manual's views, its two after the first's) */
     uint8_t olower;                      /* the organ's manual the FM-1's keys play and its pages edit: 1 the lower
                                           * (SEL held) */
-    uint8_t mix, mview;                  /* MIX HOME's mode (HOME on the echo's HOME): the keys its mutes and solos;
-                                          * its view (SEL), MV_* */
+    uint8_t mix, mview, mmod;            /* MIX HOME's mode (HOME on the echo's HOME): the keys its mutes and solos;
+                                          * the column its channels' K1-K4 set (PRESET), MC_*; MIX MODS', MM_* */
     uint8_t se;                          /* the Space Echo's (HOME on the RMI's): HOME its page, the keys the RMI's still
                                           * (rmi stays set: an effect has no keys of its own) */
     uint32_t rkeys;                      /* the keys sounding the RMI (their release its too) */
@@ -3028,7 +3028,7 @@ enum { PG_OSC, PG_MIX, PG_MENV, PG_LFO1, PG_LFO2, PG_PATCH, PG_ARP, PG_SEQ, PG_A
        PG_GRND, PG_RPAT, PG_RTRK, PG_GCONN, PG_DHOME, PG_DCH1, PG_DCH2, PG_DCH3, PG_DCH4, PG_DCH5, PG_DCH6,
        PG_DMOD, PG_DPAT, PG_DSONG, PG_DPINFO, PG_DSINFO, PG_GAUD, PG_GCTL, PG_NAME, PG_RHOME, PG_RSEL,
        PG_SHOME, PG_SIN, PG_SECHO, PG_SMOD, PG_RVIEW, PG_SVOICE, PG_DROOM, PG_ATOUCH, PG_WHEELS,
-       PG_GMO, PG_OHOME, PG_OTABS, PG_OLES, PG_GCC, PG_OBARS, PG_STAPE, PG_OVIB, PG_MHOME, PG_SSEND, NPAGES };                             /* (each new page last: the pages' numbers before it kept) */
+       PG_GMO, PG_OHOME, PG_OTABS, PG_OLES, PG_GCC, PG_OBARS, PG_STAPE, PG_OVIB, PG_MHOME, PG_SSEND, PG_MCH, PG_MMOD, NPAGES };                             /* (each new page last: the pages' numbers before it kept) */
 static const char *const PAGE_NAME[NPAGES] = {"OSCILLATORS", "PULSE WIDTH", "TRIGGERING", "LFOS", "LFO MODS", "PATCH", "ARP",
                                               "SEQ", "ENVELOPES", "SUB OSC + MIXER", "FILTERS", "FILTERS LFO 2", "ENV MODS", "EFFECTS", "FX MODS", "ARP MODS", "HOME", "GLOBAL MIDI CHANNELS", "GLOBAL CLOCK",
                                               "GLOBAL DISPLAY", "GLOBAL DUMP", "RND SEED", "RND PATCH", "RND TRACKS",
@@ -3037,8 +3037,9 @@ static const char *const PAGE_NAME[NPAGES] = {"OSCILLATORS", "PULSE WIDTH", "TRI
                                               "PATCH NAME", "PIANO HOME", "PIANO PANEL",
                                               "ECHO HOME", "ECHO INPUT", "ECHO PANEL", "ECHO MODS",
                                               "PIANO PRESETS", "ECHO VOICE", "DRUM ROOM", "AFTERTOUCH", "WHEELS", "GLOBAL MOTION", "ORGAN HOME",
-                                              "ORGAN PERCUSSION", "ORGAN LESLIE", "GLOBAL CC CHANNELS", "ORGAN DRAWBARS", "ECHO TAPE", "ORGAN VIBRATO", "MIX HOME", "ECHO SENDS"};
+                                              "ORGAN PERCUSSION", "ORGAN LESLIE", "GLOBAL CC CHANNELS", "ORGAN DRAWBARS", "ECHO TAPE", "ORGAN VIBRATO", "MIX HOME", "ECHO SENDS", "MIX CHANNELS", "MIX MODS"};
 #define RND_PAGE(g) ((g) >= PG_GRND && (g) <= PG_RTRK)   /* the RND pages */
+#define MIX_PAGE(g) ((g) == PG_MHOME || (g) == PG_MCH || (g) == PG_MMOD)   /* MIX HOME and its close-ups (its mode, ui.mix) */
 #define PATCH_PAGE(g) ((g) == PG_PATCH || (g) == PG_HOME)   /* (PRESET picks the patch: the MASTER, HOME) */
 #define DRUM_PAGE(g) ((g) >= PG_DHOME && (g) < PG_GAUD)        /* Drum Something's pages (HOME held: its mode, ui.drum) */
 #define DCH_PAGE(g) ((g) >= PG_DCH1 && (g) <= PG_DCH6)   /* its Channel pages */
@@ -3405,6 +3406,7 @@ static const cc_map_t CC_MAP[] = {
     {107, CCP(PG_SMOD, EN_K3)},
 };
 static void zoom_se(uint32_t p);             /* ECHO HOME's knob: in on its close-up */
+static void zoom_mix(uint32_t p);            /* MIX HOME's: in on MIX CHANNELS */
 static void zoom_cc_in(const param_t *q);
 static void zoom_dt_cc(uint32_t cc);
 static void zoom_views(const uint8_t *v);
@@ -3992,7 +3994,7 @@ static int mix_val_text(uint32_t k, char *t);   /* (MIX HOME's and ECHO SENDS' k
 static const char *mix_hint(uint32_t k);
 static int knob_turn(uint32_t k, int32_t e)
 {
-    if (ui.page == PG_MHOME)                 /* (MIX HOME's: the strips' levels or pans, the limiter's ceiling) */
+    if (MIX_PAGE(ui.page))                   /* (MIX HOME's and its close-ups': mix_knob) */
         return mix_knob(k, e);
     if (ui.page == PG_SSEND) {               /* (ECHO SENDS': each send's PRE/POST switch, K1-K4; ssend_draw) */
         static const char *const NAME[4] = {"BASS SEND", "DRUM SEND", "PIANO SEND", "ORGAN SEND"};
@@ -4355,7 +4357,7 @@ static int dt_knobs_split(void)              /* PRESET the left display, ALGO th
 static void knob_text(uint32_t k, char *t)
 {
     const param_t *q;
-    if ((ui.page == PG_MHOME || ui.page == PG_SSEND) && mix_val_text(k, t))   /* (their knobs: knob_turn's own) */
+    if ((MIX_PAGE(ui.page) || ui.page == PG_SSEND) && mix_val_text(k, t))   /* (their knobs: knob_turn's own) */
         return;
     if ((ui.page == PG_GMIDI || ui.page == PG_GCC) && k == EN_K4) {   /* (the organ's channel, stored swapped) */
         t[0] = 0;
@@ -5004,6 +5006,8 @@ static uint32_t notes_lit(const volatile uint32_t *dn, uint32_t *below, uint32_t
 #define SE_DIVE_PG(p) ((p) == EN_PRESET || (p) == EN_ALGO ? PG_SIN : PG_SECHO)   /* ECHO HOME's knob p: its close-up */
 static int home_knob(uint32_t p)
 {
+    if (ui.mix)                              /* MIX HOME: K1-K4 MIX CHANNELS' (the same encoders there) */
+        return p >= EN_K1 && (ui.page == PG_MHOME || (zoom.home && zoom.hp == PG_MHOME && zoom.g == PG_MCH && zoom.ke == p));
     if (ui.b3)                               /* ORGAN HOME: its seven drawbars, DRAWBARS' (the same encoders there) */
         return p != EN_PRESET && p != EN_SELECT   /* (PRESET the preset, SELECT the volume: on HOME itself) */
                && (ui.page == PG_OHOME || (zoom.home && zoom.hp == PG_OHOME && zoom.g == PG_OBARS && zoom.ke == p));
@@ -5035,6 +5039,16 @@ static void home_knob_turn(uint32_t p, int32_t e)
         ui.page = pg;
         if (!set.zoom_off)
             zoom_organ(p);
+        ui.redraw = 1;
+        return;
+    }
+    if (ui.mix) {                            /* (MIX CHANNELS' VOLUME, in on it: said as it turns, mix_knob) */
+        ui.mview = 0;                        /* (MC_VOL) */
+        ui.page = PG_MCH;
+        (void)knob_turn(p, e);
+        ui.page = pg;
+        if (!set.zoom_off)
+            zoom_mix(p);
         ui.redraw = 1;
         return;
     }
@@ -5163,7 +5177,7 @@ static const char *hint_of(uint32_t k)       /* encoder k's here (as its page's 
                : k == EN_PRESET || k == EN_ALGO ? DT_H[ui.dt_fn] : 0;
     if (ui.b3 && ORGAN_PAGE(ui.page))
         return o_hint(k);
-    if (ui.page == PG_MHOME)
+    if (MIX_PAGE(ui.page))
         return mix_hint(k);
     if (ui.page == PG_MIX && k == EN_K4)
         return PW_H[ui.pw_src];
@@ -5276,8 +5290,8 @@ static const char *btn_hint(uint32_t k)      /* button k's, pressed on this page
                : k == B_REC ? "REC tap: Record organ, hold: Erase"
                : k == B_PLAY ? "PLAY tap: This manual's part on/off, hold: Undo" : k == B_SEQ ? "SEQ hold: Clear this manual's part"
                : k == B_SAVE ? "Save: PRESET picks where" : k == B_HOME ? "Organ Home" : 0;
-    if (own && ui.page == PG_MHOME && k != B_GLO)   /* (MIX HOME's: mix_button) */
-        return k == B_SEL ? "SEL tap: Levels, Pan, Drive, Master" : k == B_HOME ? "Mix Home" : k == B_SAVE ? "Mix keeps itself"
+    if (own && MIX_PAGE(ui.page) && k != B_GLO)   /* (MIX HOME's: mix_button) */
+        return k == B_SEL ? "SEL tap: Volume, Space, Pan, Drive, Bus" : k == B_HOME ? "Mix Home" : k == B_SAVE ? "Mix keeps itself"
                : k == B_REC ? "REC + OCT-: motion, OCT+: clear"
                : "Unused here, keys: mute / solo";
     if (own && k != B_REC && ui.se && (SE_PAGE(ui.page) || ui.page < PG_HOME))   /* (the Space Echo's: its panels,
@@ -5994,7 +6008,7 @@ static void hold_tap(uint32_t k)
         o_button(k);
     else if (k == B_GLO && ui.drum && !RND_PAGE(ui.page))
         dt_button(k);
-    else if (k == B_REC && ui.page == PG_MHOME)   /* (MIX HOME's REC: the motion recorder's alone) */
+    else if (k == B_REC && MIX_PAGE(ui.page))   /* (MIX HOME's REC: the motion recorder's alone) */
         app_say("MOTION", "REC + OCT- RECORDS");
     else if (k == B_REC && ui.drum && (ui.page != PG_GCONN || !FM1B_BLE_CENTRAL || set.ble_off))
         dt_rec_tap();
@@ -6496,7 +6510,7 @@ static uint32_t btn_live(void)
 {
     const uint32_t all = (1u << NB) - 1u, oct = 1u << B_OCTDN | 1u << B_OCTUP,
                    both = 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | oct;
-    if (ui.page == PG_MHOME)                 /* (MIX HOME's: SEL its views, HOME, GLO, REC; the octaves only for the keys a lock
+    if (MIX_PAGE(ui.page))                   /* (MIX HOME's: SEL its panels, HOME, GLO, REC; the octaves only for the keys a lock
                                               * holds to an instrument) */
         return 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | (ui.klock && ui.klock != KI_MIX + 1u ? oct : 0u);   /* (REC: the motion
                                               * recorder's) */
@@ -6661,7 +6675,7 @@ static void input(void)
             prox_cal();
         else if (k == B_SEL && ui.page == PG_GAUD)   /* GLO AUDIO's, in any mode: Bluetooth audio */
             bta_button();
-        else if (ui.page == PG_MHOME && k != B_HOME && k != B_GLO && k != B_REC && k != B_OCTDN && k != B_OCTUP)
+        else if (MIX_PAGE(ui.page) && k != B_HOME && k != B_GLO && k != B_REC && k != B_OCTDN && k != B_OCTUP)
             mix_button(k);                   /* (REC: its hold, the motion recorder's REC + OCT-/+) */
         else if (ui.drum && k != B_HOME && k != B_REC && k != B_GLO
             && !(RND_PAGE(ui.page) && (k == B_SEL || k == B_FX || k == B_SAVE)))   /* (the RND pages keep their own) */
@@ -6943,7 +6957,7 @@ static void input(void)
     else if (ui.rmi && !ui.drum)             /* (the piano's part: PLAY lit as it plays, REC as it records) */
         leds_out(btn | (dq.dirty ? 1u << B_SAVE : 0u) | (uint32_t)(dq.run && !pq.mute) << B_PLAY
                   | (uint32_t)(pq.rec != 0u) << B_REC, keys | lit);
-    else if (ui.page == PG_MHOME)             /* (MIX HOME: its keys lit as they play, its mutes and solos: lit) */
+    else if (MIX_PAGE(ui.page))               /* (MIX HOME: its keys lit as they play, its mutes and solos: lit) */
         leds_out(btn, keys | lit);
     else if (ui.page == PG_HOME)             /* (BASS HOME: the bass's part, as the piano's) */
         leds_out(btn | (set_dirty ? 1u << B_SAVE : 0u) | (uint32_t)patch.arp_on << B_ARP | (uint32_t)(dq.run && !pq.mute) << B_PLAY
@@ -7001,7 +7015,7 @@ static const uint8_t PAGE_SEC[NPAGES] = {[PG_OSC] = SEC_EDIT, [PG_MIX] = SEC_EDI
                                          [PG_DCH1] = SEC_EDIT, [PG_DCH2] = SEC_EDIT, [PG_DCH3] = SEC_EDIT,
                                          [PG_DCH4] = SEC_EDIT, [PG_DCH5] = SEC_EDIT, [PG_DCH6] = SEC_EDIT, [PG_DMOD] = SEC_FX, [PG_DPAT] = SEC_SEQ, [PG_DSONG] = SEC_ARP, [PG_DPINFO] = SEC_FX, [PG_DSINFO] = SEC_FX,
                                          [PG_DROOM] = SEC_FX, [PG_ATOUCH] = SEC_FX, [PG_WHEELS] = SEC_FX,
-                                         [PG_MHOME] = NSEC, [PG_SSEND] = SEC_SEL};
+                                         [PG_MHOME] = NSEC, [PG_SSEND] = SEC_SEL, [PG_MCH] = SEC_SEL, [PG_MMOD] = SEC_SEL};
 /* the tabs span the panel's bar (x 2..235), a pixel between each; they end 3 rows over it, as its gaps are wide */
 #define TAB_X(i) (2 + (int32_t)(i) * 235 / NSEC)
 static uint8_t ycol[232] PLAT_POOL;          /* a picture's curve: each column's row */
@@ -8420,15 +8434,25 @@ static void svoice_draw(void)
         cv_text(214, 20 + (int32_t)k * 19, &FONT_XS, n, grey(150));
     }
 }
-/* MIX HOME: the five strips (K1 BASS, K2 DRUMS, K3 PIANO, K4 ORGAN, ALGO ECHO), their levels (each instrument's own
- * volume, its HOME's SELECT) or, SEL, their pans; SELECT the limiter's ceiling. Its keys: F3 G3 A3 B3 C4 mute the
+/* MIX HOME: the Mix Something 850 (mix_draw). Its channels 1-4 the instruments (BASS, DRUMS, PIANO, ORGAN); the 850's
+ * reverb circuit patched out to the Space Echo (its tank's leads to the echo's input and output, the 850's REVERB print
+ * taped over SPACE): each channel's SPACE its send into the echo, MASTER REVERB (ALGO, every page) the echo's return, its
+ * own volume; MASTER VOLUME the FM-1's (its own knob). HOME: K1-K4 the channels' VOLUME (in on MIX CHANNELS). SEL its
+ * views in turn: MIX CHANNELS' VOLUME and SPACE (channels 1-4 up close; TREBLE and BASS drawn flat, not wired yet), MIX
+ * MODS' PAN, DRIVE and BUS (FEEDBACK, TONE, OUTPUT DRIVE, the limiter's CEILING: what the 850 hasn't, on its channels
+ * 5-8, numbered 1-4 up close; their rockers the channels' solos), K1-K4 the column's. Its keys: F3 G3 A3 B3 C4 mute the
  * strips, an octave up solo them (KEYBOARD LOCK held: the keys the locked instrument's) */
 static const char *const MX_NAME[NMX] = {"BASS", "DRUMS", "PIANO", "ORGAN", "ECHO"};
-enum { MV_LEVELS, MV_PAN, MV_DRIVE, MV_MASTER, NMV };   /* its views, SEL round them */
-static const char *const MV_NAME[NMV] = {"LEVELS", "PAN", "DRIVE", "MASTER"};
-static const char *const MM_NAME[3] = {"FEEDBACK", "TONE", "DRIVE"};   /* MASTER's K2 .. K4 */
-static uint8_t *mm_ref(uint32_t j) { return j == 0u ? &set.mix_fb : j == 1u ? &set.mix_tone : &set.mix_odrive; }
-static const uint8_t MX_ENC[NMX] = {EN_K1, EN_K2, EN_K3, EN_K4, EN_ALGO}, MX_KEY[NMX] = {0, 2, 4, 6, 7};
+enum { MC_VOL, MC_REV, NMC };                /* MIX CHANNELS' columns (SEL) */
+static const char *const MC_NAME[NMC] = {"VOLUME", "SPACE"};
+enum { MM_PAN, MM_DRIVE, MM_BUS, NMM };      /* MIX MODS' */
+static const char *const MMC_NAME[NMM] = {"PAN", "DRIVE", "BUS"};
+static const char *const MB_NAME[4] = {"FEEDBACK", "TONE", "OUTPUT DRIVE", "CEILING"};   /* BUS's K1-K4 */
+static uint8_t *mm_ref(uint32_t j)
+{
+    return j == 0u ? &set.mix_fb : j == 1u ? &set.mix_tone : j == 2u ? &set.mix_odrive : &set.mix_ceil;
+}
+static const uint8_t MX_KEY[NMX] = {0, 2, 4, 6, 7};
 static uint32_t mx_level(uint32_t c)
 {
     return c == MX_BASS ? 127u - set.bvol_off : c == MX_DRUMS ? dt.master : c == MX_PIANO ? 127u - set.rvol_off
@@ -8468,47 +8492,46 @@ static void mx_ceil_text(char *t)            /* -0.3 DB */
     int_text((int32_t)(d % 10u), t + strlen(t));
     text_cat(t, " DB");
 }
+static uint8_t *mx_ref(uint32_t k)           /* what K1-K4 set here: 0 VOLUME's (mx_level's), or nothing */
+{
+    const uint32_t r = k - EN_K1;
+    if (k < EN_K1 || k > EN_K4)
+        return 0;
+    if (ui.page != PG_MMOD)
+        return ui.page != PG_MCH || ui.mview != MC_REV ? 0 : r < 3u ? &set.se_send[r] : &set.se_send_b3;
+    return ui.mmod == MM_PAN ? &set.mix_pan[r] : ui.mmod == MM_DRIVE ? &set.mix_drive[r] : mm_ref(r);
+}
+static int mix_val_text(uint32_t k, char *t);
+static void mx_title(uint32_t k, char *n)     /* knob k's name, as said */
+{
+    const uint32_t r = k - EN_K1;
+    static const char *const MC_SAY[NMC] = {" VOLUME", " SPACE SEND"};
+    n[0] = 0;
+    if (k == EN_ALGO)
+        text_cat(n, "MASTER REVERB");
+    else if (ui.page != PG_MMOD)
+        text_cat(n, MX_NAME[r]), text_cat(n, MC_SAY[ui.page == PG_MCH ? ui.mview : MC_VOL]);
+    else if (ui.mmod == MM_BUS)
+        text_cat(n, r == 3u ? "LIMITER CEILING" : MB_NAME[r]);
+    else
+        text_cat(n, MX_NAME[r]), text_cat(n, ui.mmod == MM_DRIVE ? " DRIVE" : " PAN");
+}
 static int mix_knob(uint32_t k, int32_t e)
 {
     char t[16], n[24];
-    uint32_t c;
+    uint8_t *v;
     e = knob_wide(k, e);
     ui.redraw = 1;
-    if (k == EN_SELECT) {
-        set.mix_ceil = (uint8_t)clamp((int32_t)set.mix_ceil + e, 0, 127);
-        mx_ceil_text(t);
-        app_say("LIMITER CEILING", t);
-        return 0;
-    }
-    if (k == EN_PRESET || (ui.mview == MV_MASTER && k >= EN_K2)) {   /* (FEEDBACK, on every view; TONE, DRIVE) */
-        const uint32_t j = k == EN_PRESET ? 0u : k - EN_K2;
-        uint8_t *v = mm_ref(j);
+    if (k == EN_ALGO)                        /* MASTER REVERB: the echo's own volume */
+        mx_level_set(MX_ECHO, (int32_t)mx_level(MX_ECHO) + e);
+    else if (k >= EN_K1 && k <= EN_K4 && (ui.page == PG_MHOME || (ui.page == PG_MCH && ui.mview == MC_VOL)))
+        mx_level_set(k - EN_K1, (int32_t)mx_level(k - EN_K1) + e);
+    else if ((v = mx_ref(k)) != 0)
         *v = (uint8_t)clamp((int32_t)*v + e, 0, 127);
-        int_text(*v, t);
-        n[0] = 0;
-        text_cat(n, j == 2u ? "OUTPUT DRIVE" : MM_NAME[j]);
-        app_say(n, t);
+    else
         return 0;
-    }
-    for (c = 0; c < NMX && MX_ENC[c] != k; c++)
-        ;
-    if (c == NMX || ui.mview == MV_MASTER)
-        return 0;
-    n[0] = 0;
-    text_cat(n, MX_NAME[c]);
-    if (ui.mview == MV_PAN) {
-        set.mix_pan[c] = (uint8_t)clamp((int32_t)set.mix_pan[c] + e, 0, 127);
-        mx_pan_text(set.mix_pan[c], t);
-        text_cat(n, " PAN");
-    } else if (ui.mview == MV_DRIVE) {
-        set.mix_drive[c] = (uint8_t)clamp((int32_t)set.mix_drive[c] + e, 0, 127);
-        int_text(set.mix_drive[c], t);
-        text_cat(n, " DRIVE");
-    } else {
-        mx_level_set(c, (int32_t)mx_level(c) + e);
-        int_text((int32_t)mx_level(c), t);
-        text_cat(n, " LEVEL");
-    }
+    mx_title(k, n);
+    mix_val_text(k, t);
     app_say(n, t);
     return 0;
 }
@@ -8533,7 +8556,8 @@ static void mix_key(uint32_t k)
 }
 static int mix_val_text(uint32_t k, char *t)   /* what knob k sets here, as its pop-up shows it */
 {
-    uint32_t c;
+    const uint32_t r = k - EN_K1;
+    uint8_t *v;
     t[0] = 0;
     if (ui.page == PG_SSEND) {
         if (k < EN_K1 || k > EN_K4)
@@ -8541,52 +8565,53 @@ static int mix_val_text(uint32_t k, char *t)   /* what knob k sets here, as its 
         text_cat(t, set.se_pre[k - EN_K1] ? "PRE" : "POST");
         return 1;
     }
-    if (k == EN_SELECT) {
-        mx_ceil_text(t);
+    if (k == EN_ALGO || (k >= EN_K1 && k <= EN_K4 && (ui.page == PG_MHOME || (ui.page == PG_MCH && ui.mview == MC_VOL)))) {
+        int_text((int32_t)mx_level(k == EN_ALGO ? MX_ECHO : r), t);
         return 1;
     }
-    if (k == EN_PRESET || (ui.mview == MV_MASTER && k >= EN_K2)) {
-        int_text(*mm_ref(k == EN_PRESET ? 0u : k - EN_K2), t);
-        return 1;
-    }
-    for (c = 0; c < NMX && MX_ENC[c] != k; c++)
-        ;
-    if (c == NMX || ui.mview == MV_MASTER)
+    if ((v = mx_ref(k)) == 0)
         return 0;
-    if (ui.mview == MV_PAN)
-        mx_pan_text(set.mix_pan[c], t);
+    if (ui.page == PG_MMOD && ui.mmod == MM_PAN)
+        mx_pan_text(*v, t);
+    else if (ui.page == PG_MMOD && ui.mmod == MM_BUS && r == 3u)
+        mx_ceil_text(t);
     else
-        int_text((int32_t)(ui.mview == MV_DRIVE ? set.mix_drive[c] : mx_level(c)), t);
+        int_text(*v, t);
     return 1;
 }
-static const char *mix_hint(uint32_t k)       /* MIX HOME's knobs' hints, by its view */
+static const char *mix_hint(uint32_t k)       /* its knobs' hints, by the page and column */
 {
-    static const char *const H[3][NMX] = {
-        {"Bass level", "Drums level", "Piano level", "Organ level", "Echo level"},
-        {"Bass pan", "Drums pan", "Piano pan", "Organ pan", "Echo pan"},
-        {"Bass drive", "Drums drive", "Piano drive", "Organ drive", "Echo drive"}};
-    static const char *const M[3] = {"Feedback: the mix into itself", "Feedback: the howl's pitch", "Output drive"};
-    uint32_t c;
-    if (k == EN_SELECT)
-        return "Limiter ceiling: the most out";
-    if (k == EN_PRESET)
-        return M[0];
-    if (ui.mview == MV_MASTER)
-        return k >= EN_K2 && k <= EN_K4 ? M[k - EN_K2] : 0;
-    for (c = 0; c < NMX && MX_ENC[c] != k; c++)
-        ;
-    return c < NMX ? H[ui.mview][c] : 0;
+    static const char *const HC[NMC][4] = {{"Bass volume", "Drums volume", "Piano volume", "Organ volume"},
+                                           {"Bass into the Space Echo", "Drums into the Space Echo", "Piano into the Space Echo",
+                                            "Organ into the Space Echo"}};
+    static const char *const HM[NMM][4] = {{"Bass pan", "Drums pan", "Piano pan", "Organ pan"},
+                                           {"Bass drive", "Drums drive", "Piano drive", "Organ drive"},
+                                           {"Feedback: the mix into itself", "Feedback: the howl's pitch", "Output drive",
+                                            "Limiter ceiling: the most out"}};
+    if (k == EN_ALGO)
+        return "Master Reverb: the Space Echo's return";
+    if (k < EN_K1 || k > EN_K4)
+        return 0;
+    return ui.page == PG_MMOD ? HM[ui.mmod][k - EN_K1] : HC[ui.page == PG_MCH ? ui.mview : MC_VOL][k - EN_K1];
 }
 static void mix_button(uint32_t k)
 {
-    if (k == B_SEL) {
-        ui.mview = (uint8_t)((ui.mview + 1u) % NMV);
-        app_say("MIX", MV_NAME[ui.mview]);
+    if (k == B_SEL) {                        /* its views in turn: CHANNELS' VOLUME, SPACE; MODS' PAN, DRIVE, BUS */
+        static const char *const SAY[NMC + NMM] = {"CHANNEL VOLUME", "SPACE SENDS", "PAN MODS", "DRIVE MODS", "BUS MODS"};
+        uint32_t v = ui.page == PG_MCH ? ui.mview + 1u : ui.page == PG_MMOD ? NMC + ui.mmod + 1u : 0u;
+        v %= NMC + NMM;
+        if (v < NMC)
+            ui.mview = (uint8_t)v;
+        else
+            ui.mmod = (uint8_t)(v - NMC);
+        sect_open(v < NMC ? PG_MCH : PG_MMOD, k);
+        app_say("MIX", SAY[v]);
         ui.redraw = 1;
-    } else if (k == B_SAVE)
+    }
+    else if (k == B_SAVE)
         app_say("MIX", "KEEPS ITSELF");
     else
-        app_say("MIX", "SEL: ITS VIEWS");
+        app_say("MIX", "SEL: ITS PANELS");
 }
 static uint32_t mix_lights(void)             /* its keys lit: a strip's mute key while it plays, its solo key while soloed */
 {
@@ -8595,129 +8620,244 @@ static uint32_t mix_lights(void)             /* its keys lit: a strip's mute key
         l |= (uint32_t)!(set.mix_mute >> c & 1u) << MX_KEY[c] | (uint32_t)(set.mix_solo >> c & 1u) << (MX_KEY[c] + 12u);
     return l;
 }
-/* MIX HOME as the Mix Something 850 (the look of a 1970s powered mixer, its maker's name left off): brushed
- * aluminium strips top and bottom and cream end caps round a black face; a row a strip (its number, LEVEL, PAN and
- * DRIVE knobs in white tick rings, a cream IN/OUT rocker its mute, its name under; S: soloed), this view's column cyan;
- * past a white rule the master: a VU meter as the limiter's reduction (at rest on 0, falling left), the LIMIT lamp,
- * CEILING (SELECT), FEEDBACK (PRESET; MASTER's K2), TONE and DRIVE (MASTER's K3, K4) */
-#define AC_CREAM RGB(226, 220, 200)
-static void ac_alu(int32_t y0, int32_t h)    /* a brushed strip, screws at its ends and middle */
+/* MIX HOME as the Mix Something 850: the front of a 1970s powered mixer as the user's photos have it (photo 1, at 1000 px
+ * wide: its pixels below, measured off a grid; photo 2B up close for the knobs', rockers' and print's detail), the name
+ * and badge this project's, its maker's left off. HOME the whole front on the keys as the other HOMEs' units, MIX
+ * CHANNELS channels 1-4 up close, MIX MODS 5-8. 1-4 the instruments (number cyan soloed, grey left out; the rocker OUT
+ * muted), 5-8 the mods (their print ours; the rocker IN the channel beside soloed); MASTER VOLUME the FM-1's, MASTER
+ * REVERB the echo's; the VU meter the limiter's reduction (at rest on 0, falling left), the red lamp lit as it limits */
+#define AC_CREAM RGB(222, 217, 198)
+static void mx_view(uint32_t g)              /* the page's camera on the photo */
 {
-    int32_t y, x;
-    for (y = 0; y < h; y++)
-        cv_rect(3, y0 + y, 234, 1, grey(176 - y * 22 / h + ((y * 7 + 3) % 5 == 0 ? -12 : 0)));
-    cv_rect(3, y0 + h - 1, 234, 1, grey(70));
-    for (x = 8; x < 240; x += 112) {
-        disc(x, y0 + h / 2, 2, grey(120));
-        cv_rect(x - 1, y0 + h / 2, 3, 1, grey(60));
-    }
+    if (g == PG_MHOME)
+        sp_k = 312, sp_x0 = 120, sp_y0 = 412, sp_oy = TALL_H;
+    else
+        sp_k = 941, sp_x0 = g == PG_MCH ? 128 : 383, sp_y0 = 162, sp_oy = 0;
 }
-static void ac_knob(int32_t cx, int32_t cy, int32_t r, int32_t v, uint32_t f)   /* a knob in its ring of white ticks */
+/* a knob as the 850's at photo px, py (pr: its skirt's radius in the photo): its scale's 11 white blocks (7 to 5
+ * o'clock), a black knurled skirt seen a little from the left, a brushed chrome cap and its black line; lit (the blocks
+ * and line cyan) as encoder k turns */
+static void ac_knob(int32_t px, int32_t py, int32_t pr, int32_t v, uint32_t k, int bip)
 {
-    int32_t i, j, x0, y0, x1, y1;
-    for (i = 0; i < 11; i++)                 /* 7 to 5 o'clock, as bs2_knob's sweep */
-        for (j = -2; j <= 2; j++) {
-            const float a = ((float)i / 10.0f - 0.5f) * (FM_PI * 5.0f / 3.0f) + (float)j * 0.035f;
-            pt_at(cx, cy, r + 2, a, &x0, &y0);
-            pt_at(cx, cy, r + 4, a, &x1, &y1);
-            cv_line(x0, y0, x1, y1, f & KF_DIM ? P_DIM : P_SILK);
+    const int32_t cx = SPX(px), cy = SPY(py), r = SPR(pr) > 3 ? SPR(pr) : 3, big = r >= 8, off = big ? r / 8 : 0,
+                  cap = r * (big ? 80 : 68) / 100;
+    const float a = ((float)v / 127.0f - 0.5f) * (FM_PI * 5.0f / 3.0f);
+    const int lit = k < NE && knob_lit(k);
+    const uint16_t ink = lit ? P_CYAN : P_SILK, line = lit ? P_CYAN : RGB(20, 20, 20);
+    int32_t i, j, x, y, x1, y1;
+    for (i = 0; i < 11; i++) {               /* (a pan's top block taller) */
+        const float t = ((float)i / 10.0f - 0.5f) * (FM_PI * 5.0f / 3.0f);
+        if (big) {
+            const int32_t ri = r + r / 6 + 1, ro = ri + r * 3 / 10 + 1 + (bip && i == 5) * 2;
+            for (j = ri; j <= ro; j++) {     /* (a block 0.36 rad wide: the gaps between narrow, as the photo's) */
+                float u;
+                for (u = -0.18f; u <= 0.18f; u += 0.5f / (float)j) {
+                    pt_at(cx, cy, j, t + u, &x, &y);
+                    cv_pset(x, y, ink);
+                }
+            }
+        } else {
+            pt_at(cx, cy, r + 2, t, &x, &y);
+            pt_at(cx, cy, r + 2 + r / 4 + (bip && i == 5), t, &x1, &y1);
+            cv_line(x, y, x1, y1, ink);
         }
-    bs2_knob(cx, cy, r, v, 127, f | KF_NODOTS);
+    }
+    disc(cx + 1, cy + 2, r, P_KSHADOW);
+    shade_disc(cx + off, cy, r, 26, 26);
+    for (i = 0; i < 24 && r > 6; i++) {      /* the knurl, on the skirt's side the cap leaves (turning with it) */
+        const float t = a + (float)i * (FM_PI / 12.0f);
+        pt_at(cx + off, cy, r - 1, t, &x, &y);
+        if (x > cx + off - r / 3) {
+            pt_at(cx + off, cy, r - 1 - r / 6, t, &x1, &y1);
+            cv_line(x, y, x1, y1, grey(62));
+        }
+    }
+    shade_disc(cx - off, cy, cap, 192, big ? 110 : 90);   /* the cap, brushed: a ring's sheen across it */
+    if (big) {
+        for (i = 0; i < 64; i++) {
+            pt_at(cx - off, cy, cap * 2 / 3, (float)i * (FM_PI / 32.0f), &x, &y);
+            cv_pset(x, y, grey(i < 8 || i > 56 ? 228 : i > 24 && i < 40 ? 150 : 196));
+        }
+        disc(cx - off, cy, 1, grey(120));
+    }
+    pt_at(cx - off, cy, cap - (big ? 1 : 0), a, &x, &y);
+    pt_at(cx - off, cy, big ? 0 : cap * 15 / 100, a, &x1, &y1);
+    cv_line(x1, y1, x, y, line);
+    if (big)
+        cv_line(x1 + (y > y1 + 2 || y < y1 - 2), y1 + !(y > y1 + 2 || y < y1 - 2), x + (y > y1 + 2 || y < y1 - 2),
+                y + !(y > y1 + 2 || y < y1 - 2), line);
 }
-static void ac_rocker(int32_t x, int32_t y, int in, int lit)   /* 20 x 10 from x, y: the cream half down on IN or OUT */
+/* a rocker at photo px, py: its black bezel, the cream rocker with its tan middle, down on the right (OUT) or left */
+static void ac_rocker(int32_t px, int32_t py, int right)
 {
-    cv_rect(x - 1, y - 1, 22, 12, grey(60));
-    cv_rect(x, y, 20, 10, P_KSHADOW);
-    cv_rect(x + (in ? 1 : 10), y + 1, 9, 8, lit ? P_CYAN : AC_CREAM);
-    cv_rect(x + (in ? 1 : 10), y + 1, 9, 2, lit ? P_CYAN : RGB(250, 246, 232));
-    cv_rect(x + (in ? 9 : 10), y + 1, 1, 8, RGB(150, 144, 128));
+    const int32_t w = SPR(35) > 6 ? SPR(35) : 6, h = SPR(16) > 3 ? SPR(16) : 3, x = SPX(px) - w / 2, y = SPY(py) - h / 2;
+    cv_rect(x - 1, y - 1, w + 2, h + 2, grey(64));
+    cv_rect(x, y, w, h, RGB(6, 6, 6));
+    if (w >= 20) {                           /* (up close: the rocker inside, its halves lit apart, the tan between) */
+        const int32_t ix = x + w / 6, iw = w - w / 3, iy = y + h / 5, ih = h - 2 * (h / 5), m = ix + iw / 2;
+        cv_rect(ix, iy, iw / 2, ih, right ? RGB(240, 234, 216) : RGB(184, 176, 152));
+        cv_rect(m, iy, iw - iw / 2, ih, right ? RGB(184, 176, 152) : RGB(240, 234, 216));
+        cv_rect(m - iw / 10, iy, iw / 5, ih, RGB(176, 150, 112));
+        cv_rect(ix, iy, iw, 1, RGB(252, 248, 236));
+        return;
+    }
+    cv_rect(x + (right ? w / 2 : 0), y, w - w / 2, h, AC_CREAM);
+    cv_rect(x + (right ? w / 2 : 0), y, w - w / 2, 1, RGB(252, 248, 236));
+}
+static void ac_alu(int32_t y0, int32_t y1)   /* a brushed strip, photo rows y0..y1, its screws */
+{
+    static const int16_t SCR[3] = {150, 500, 880};
+    const int32_t t = SPY(y0), b = SPY(y1);
+    int32_t y, i;
+    for (y = t; y < b; y++)
+        cv_rect(SPX(135), y, SPX(893) - SPX(135), 1, grey(186 - (y - t) * 30 / (b - t + 1) - ((y * 5 + 1) % 3 ? 0 : 10)));
+    cv_rect(SPX(135), b - 1, SPX(893) - SPX(135), 1, grey(80));
+    for (i = 0; i < 3; i++) {
+        disc(SPX(SCR[i]), (t + b) / 2, SPR(3) > 0 ? SPR(3) : 0, grey(110));
+        if (SPR(3) > 1)
+            cv_rect(SPX(SCR[i]) - SPR(3), (t + b) / 2, 2 * SPR(3) + 1, 1, grey(60));
+    }
 }
 static void mix_draw(void)
 {
-    static const char *const COL[3] = {"LEVEL", "PAN", "DRIVE"};
+    static const int16_t KX[2][4] = {{181, 224, 269, 314}, {437, 483, 528, 574}}, RY[4] = {193, 231, 271, 311}, NX[2] = {149, 404},
+                         RX[2] = {361, 625};
+    static const char *const LBL[4] = {"VOLUME", "TREBLE", "BASS", "REVERB"};
+    static const uint8_t MCOL[NMC] = {0, 3};  /* (VOLUME, REVERB: their columns) */
     char t[24];
     uint32_t c, v;
-    const uint32_t solo = set.mix_solo & 31u, mv = ui.mview;
+    const uint32_t solo = set.mix_solo & 31u, home = ui.page == PG_MHOME;
     const float gr = lim_g < 0.999f ? -6.0206f * fm_log2f(lim_g) : 0.0f;
-    int32_t x0, y0, x1, y1;
+    int32_t x, y, x1, y1;
     cv_rect(0, 0, 240, TALL_H, P_BG);
-    cv_rect(0, 0, 3, TALL_H, AC_CREAM);      /* (the end caps) */
-    cv_rect(237, 0, 3, TALL_H, AC_CREAM);
-    ac_alu(0, 7);
-    ac_alu(138, 22);
-    cv_text(15, 141, &FONT_B, "850", RGB(16, 16, 16));
-    cv_text(225 - text_w(&FONT_B, "MIX SOMETHING"), 141, &FONT_B, "MIX SOMETHING", RGB(16, 16, 16));
-    for (c = 0; c < 3u; c++)                 /* the columns' names, this view's cyan */
-        cv_text(32 + (int32_t)c * 26 - text_w(&FONT_T, COL[c]) / 2, 8, &FONT_T, COL[c], mv == c ? P_CYAN : P_SILK);
-    for (c = 0; c < NMX; c++) {
-        const int32_t cy = 30 + (int32_t)c * 22;
-        const int on = solo ? (int)(solo >> c & 1u) : !(set.mix_mute >> c & 1u);
-        const uint32_t k = MX_ENC[c];
-        t[0] = (char)('1' + c), t[1] = 0;
-        cv_text(8, cy - 8, &FONT_B, t, on ? P_SILK : grey(90));
-        for (v = 0; v < 3u; v++) {
-            const int32_t val = v == 0u ? (int32_t)mx_level(c) : v == 1u ? set.mix_pan[c] : set.mix_drive[c];
-            ac_knob(32 + (int32_t)v * 26, cy, 7, val, (v == 1u ? KF_BIP : 0u) | (mv == v && knob_lit(k) ? KF_LIT : 0u));
-        }
-        ac_rocker(100, cy - 9, !(set.mix_mute >> c & 1u), 0);
-        cv_text(110 - text_w(&FONT_T, MX_NAME[c]) / 2, cy + 2, &FONT_T, MX_NAME[c], on ? P_SILK : grey(90));
-        if (solo >> c & 1u)
-            cv_text(121, cy - 9, &FONT_T, "S", P_CYAN);
-        if (mv < MV_MASTER)
-            tag(32 + (int32_t)mv * 26, cy, k);
+    if (home) {                              /* the name, as the other HOMEs'; the column, the ceiling, the limiter */
+        cv_text(10, 12, &FONT_B, "MIX", P_SILK);
+        cv_text(cv_text(10, 30, &FONT_B, "SOMETHING", P_SILK) + 5, 30, &FONT_B, "850", P_BAR);
+        cv_rect(10, 49, 116, 2, P_BAR);
+        t[0] = 0;
+        text_cat(t, "CEILING ");
+        mx_ceil_text(t + 8);
+        cv_text(232 - text_w(&FONT_T, t), 6, &FONT_T, t, P_SILK);
+        t[0] = 0;
+        text_cat(t, "LIMIT ");
+        if (gr >= 0.05f) {
+            text_cat(t, "-");
+            int_text((int32_t)gr, t + strlen(t));
+            text_cat(t, ".");
+            int_text((int32_t)(gr * 10.0f) % 10, t + strlen(t));
+            text_cat(t, " DB");
+        } else
+            text_cat(t, "--");
+        cv_text(232 - text_w(&FONT_T, t), 15, &FONT_T, t, gr >= 0.05f ? P_CYAN : grey(150));
     }
-    cv_rect(126, 10, 1, 126, P_SILK);        /* the master's rule */
-    cv_rect(129, 9, 72, 49, grey(60));       /* the meter: its cream face, the black plate under, the needle's */
-    cv_rect(130, 10, 70, 34, AC_CREAM);
-    cv_rect(130, 44, 70, 13, RGB(10, 10, 10));
-    disc(165, 50, 2, grey(40));
-    cv_text(133, 10, &FONT_T, "VU", RGB(30, 30, 30));
-    cv_text(196 - text_w(&FONT_T, "VU"), 10, &FONT_T, "VU", P_LEDON);
-    {
+    mx_view(ui.page);
+    if (home) {                              /* the lid's tolex, the tolex under, the feet */
+        cv_rect(SPX(140), SPY(113), SPX(888) - SPX(140), SPY(150) - SPY(113), RGB(34, 34, 34));
+        cv_rect(SPX(140), SPY(113), SPX(888) - SPX(140), 1, RGB(58, 58, 58));
+        cv_rect(SPX(100), SPY(380), SPX(925) - SPX(100), SPY(399) - SPY(380), RGB(26, 26, 26));
+        cv_rect(SPX(118), SPY(399), SPX(138) - SPX(118), SPY(412) - SPY(399), RGB(12, 12, 12));
+        cv_rect(SPX(864), SPY(399), SPX(884) - SPX(864), SPY(412) - SPY(399), RGB(12, 12, 12));
+    }
+    cv_rect(SPX(80), SPY(126), SPX(135) - SPX(80), SPY(398) - SPY(126), AC_CREAM);   /* the end caps */
+    cv_rect(SPX(893), SPY(126), SPX(940) - SPX(893), SPY(398) - SPY(126), AC_CREAM);
+    cv_rect(SPX(133), SPY(126), SPR(3) > 0 ? SPR(3) : 1, SPY(398) - SPY(126), RGB(170, 164, 146));
+    ac_alu(150, 166);
+    cv_rect(SPX(135), SPY(166), SPX(893) - SPX(135), SPY(345) - SPY(166), RGB(20, 20, 20));   /* the face */
+    ac_alu(345, 380);
+    if (home) {
+        cv_text(SPX(138), SPY(345) - 1, &FONT_T, "850", RGB(14, 14, 14));
+        cv_text(SPX(872) - text_w(&FONT_T, "MIX SOMETHING"), SPY(345) - 1, &FONT_T, "MIX SOMETHING", RGB(14, 14, 14));
+    }
+    cv_rect(SPX(667), SPY(170), SPR(2) > 0 ? SPR(2) : 1, SPY(342) - SPY(170), grey(200));   /* the master's rule */
+    for (v = 0; v < 2u && !home; v++) {      /* the print up close: the columns' names over and under (REVERB taped over:
+                                              * SPACE), CHANNEL; the mods' ours */
+        const uint32_t sel = v ? (uint32_t)ui.mmod : MCOL[ui.mview];
+        for (c = 0; c < (v ? NMM : 4u); c++) {
+            const char *s = v ? MMC_NAME[c] : LBL[c];
+            const uint16_t ink = (v == (ui.page == PG_MMOD) && c == sel) ? P_CYAN : P_SILK;
+            if (!v && c == 3u) {
+                dymo(SPX(KX[v][c]), SPY(169) - 4, "SPACE", ink == P_CYAN ? P_CYAN : RGB(235, 235, 235));
+                dymo(SPX(KX[v][c]), SPY(329) - 3, "SPACE", ink == P_CYAN ? P_CYAN : RGB(235, 235, 235));
+                continue;
+            }
+            se_lbl(SPX(KX[v][c]), SPY(169), s, ink);
+            se_lbl(SPX(KX[v][c]), SPY(329), s, ink);
+        }
+        se_lbl(SPX(RX[v]), SPY(169), v ? "SOLO" : "CHANNEL", P_SILK);
+        se_lbl(SPX(RX[v]), SPY(329), v ? "SOLO" : "CHANNEL", P_SILK);
+    }
+    for (c = 0; c < 8u; c++) {               /* the channels: 1-4 the instruments, 5-8 the mods */
+        const uint32_t bk = c / 4u, r = c % 4u, kr = EN_K1 + r;
+        const int on = solo ? (int)(solo >> r & 1u) : !(set.mix_mute >> r & 1u);
+        t[0] = (char)('1' + (home ? c : r)), t[1] = 0;   /* (up close the mods' 1-4, as the channels they're for) */
+        if (home)
+            se_lbl(SPX(NX[bk]), SPY(RY[r]) - 2, t, !bk && solo >> r & 1u ? P_CYAN : bk || on ? P_SILK : grey(100));
+        else
+            cv_text(SPX(NX[bk]) - text_w(&FONT_B, t) / 2, SPY(RY[r]) - 8, &FONT_B, t,
+                    !bk && solo >> r & 1u ? P_CYAN : bk || on ? P_SILK : grey(100));
+        if (!bk) {
+            const int cs = ui.page != PG_MMOD;   /* (the channels' K1-K4 here: HOME's their VOLUME) */
+            ac_knob(KX[0][0], RY[r], 12, (int32_t)mx_level(r), cs && (home || ui.mview == MC_VOL) ? kr : NE, 0);
+            ac_knob(KX[0][1], RY[r], 12, 64, NE, 1);   /* (TREBLE, BASS: flat, not wired yet) */
+            ac_knob(KX[0][2], RY[r], 12, 64, NE, 1);
+            ac_knob(KX[0][3], RY[r], 12, r < 3u ? set.se_send[r] : set.se_send_b3, cs && !home && ui.mview == MC_REV ? kr : NE, 0);
+            ac_rocker(RX[0], RY[r] - 2, (int)(set.mix_mute >> r & 1u));
+            if (cs)
+                tag(SPX(KX[0][home ? 0u : MCOL[ui.mview]]), SPY(RY[r]), kr);
+        } else {
+            const int ms = ui.page == PG_MMOD;
+            ac_knob(KX[1][0], RY[r], 12, set.mix_pan[r], ms && ui.mmod == MM_PAN ? kr : NE, 1);
+            ac_knob(KX[1][1], RY[r], 12, set.mix_drive[r], ms && ui.mmod == MM_DRIVE ? kr : NE, 0);
+            ac_knob(KX[1][2], RY[r], 12, *mm_ref(r), ms && ui.mmod == MM_BUS ? kr : NE, 0);
+            ac_knob(KX[1][3], RY[r], 12, 0, NE, 0);   /* (nothing on it) */
+            ac_rocker(RX[1], RY[r] - 2, !(solo >> r & 1u));
+            if (ms)
+                tag(SPX(KX[1][ui.mmod]), SPY(RY[r]), kr);
+        }
+        if (!home) {
+            se_lbl(SPX(RX[bk]) - SPR(11), SPY(RY[r]) + SPR(12), "IN", P_SILK);
+            se_lbl(SPX(RX[bk]) + SPR(10), SPY(RY[r]) + SPR(12), "OUT", P_SILK);
+        }
+    }
+    if (!home)
+        return;
+    {                                        /* the meter: its cream face, the black plate, the needle on the reduction */
         static const int8_t DB[10] = {-20, -10, -7, -5, -3, -1, 0, 1, 2, 3};
+        const int32_t px = SPX(741), py = SPY(236), fb = SPY(211), R = SPR(54);
         float a;
-        for (v = 0; v < 10u; v++) {          /* the scale: a VU's, its voltage across the arc */
-            a = (fm_exp2f((float)DB[v] * 0.16610f) - 0.1f) * (1.6f / 1.3125f) - 0.8f;
-            pt_at(165, 66, 40, a, &x0, &y0);
-            pt_at(165, 66, DB[v] % 5 && DB[v] > -7 ? 44 : 46, a, &x1, &y1);
-            cv_line(x0, y0, x1, y1, DB[v] > 0 ? P_LEDON : RGB(30, 30, 30));
+        cv_rect(SPX(686) - 1, SPY(166) - 1, SPX(796) - SPX(686) + 2, SPY(248) - SPY(166) + 2, grey(90));
+        cv_rect(SPX(686), SPY(166), SPX(796) - SPX(686), SPY(211) - SPY(166), AC_CREAM);
+        cv_rect(SPX(686), SPY(211), SPX(796) - SPX(686), SPY(248) - SPY(211), RGB(10, 10, 10));
+        for (v = 0; v < 10u; v++) {          /* (a VU's scale: its voltage across the arc, red past 0) */
+            a = ((fm_exp2f((float)DB[v] * 0.16610f) - 0.1f) / 1.3125f - 0.5f) * (FM_PI / 2.0f);
+            pt_at(px, py, R, a, &x, &y);
+            cv_pset(x, y, DB[v] > 0 ? P_LEDON : RGB(30, 30, 30));
+            pt_at(px, py, R + 1, a, &x, &y);
+            cv_pset(x, y, DB[v] > 0 ? P_LEDON : RGB(30, 30, 30));
         }
-        for (a = 0.9f * (1.6f / 1.3125f) - 0.8f; a <= 0.8f; a += 0.02f) {   /* (the red past 0) */
-            pt_at(165, 66, 42, a, &x0, &y0);
-            cv_rect(x0, y0, 2, 2, P_LEDON);
+        for (a = (0.9f / 1.3125f - 0.5f) * (FM_PI / 2.0f); a <= FM_PI / 4.0f; a += 0.03f) {
+            pt_at(px, py, R - 2, a, &x, &y);
+            cv_pset(x, y, P_LEDON);
         }
-        a = (fm_exp2f(-(gr < 20.0f ? gr : 20.0f) * 0.16610f) - 0.1f) * (1.6f / 1.3125f) - 0.8f;
-        pt_at(165, 66, 24, a, &x0, &y0);
-        pt_at(165, 66, 46, a, &x1, &y1);
-        cv_line(x0, y0, x1, y1, RGB(20, 20, 20));
+        a = ((fm_exp2f(-(gr < 20.0f ? gr : 20.0f) * 0.16610f) - 0.1f) / 1.3125f - 0.5f) * (FM_PI / 2.0f);
+        pt_at(px, py, R + 2, a, &x1, &y1);
+        pt_at(px, py, (int32_t)((float)(py - fb + 1) / fm_cosf(a)), a, &x, &y);
+        cv_line(x, y, x1, y1, RGB(20, 20, 20));
     }
-    t[0] = 0;                                /* the reduction on the plate */
-    if (gr >= 0.05f) {
-        text_cat(t, "-");
-        int_text((int32_t)gr, t + strlen(t));
-        text_cat(t, ".");
-        int_text((int32_t)(gr * 10.0f) % 10, t + strlen(t));
-        text_cat(t, " DB");
-    } else
-        text_cat(t, "LIMIT --");
-    cv_text(165 - text_w(&FONT_T, t) / 2, 44, &FONT_T, t, gr >= 0.05f ? P_CYAN : grey(150));
-    cv_text(220 - text_w(&FONT_T, "LIMIT") / 2, 8, &FONT_T, "LIMIT", P_SILK);   /* the pilot lamp: limiting */
-    cv_rect(212, 20, 16, 9, grey(60));
-    cv_rect(213, 21, 14, 7, gr >= 0.05f ? RGB(230, 30, 36) : P_LEDOFF_R);
-    ac_knob(220, 46, 7, set.mix_ceil, knob_lit(EN_SELECT) ? KF_LIT : 0u);
-    cv_text(220 - text_w(&FONT_T, "CEILING") / 2, 57, &FONT_T, "CEILING", knob_lit(EN_SELECT) ? P_CYAN : P_SILK);
-    tag(220, 46, EN_SELECT);
-    for (v = 0; v < 3u; v++) {               /* FEEDBACK, TONE, DRIVE */
-        static const int16_t X[3] = {148, 221, 188}, Y[3] = {96, 92, 96}, R[3] = {12, 7, 12};
-        const uint32_t k = EN_K2 + v, lit = (mv == MV_MASTER && knob_lit(k)) || (!v && knob_lit(EN_PRESET));
-        ac_knob(X[v], Y[v], R[v], *mm_ref(v), lit ? KF_LIT : 0u);
-        cv_text(X[v] - text_w(&FONT_T, MM_NAME[v]) / 2, Y[v] + R[v] + 6, &FONT_T, MM_NAME[v],
-                lit ? P_CYAN : mv == MV_MASTER ? P_CYAN : P_SILK);
-        if (mv == MV_MASTER)
-            tag(X[v], Y[v], k);
-    }
-    if (mv != MV_MASTER)
-        tag(148, 96, EN_PRESET);
+    ac_knob(709, 288, 21, (int32_t)(plat_master() * 127u / 4096u), NE, 0);   /* MASTER VOLUME: the FM-1's own */
+    ac_knob(786, 288, 21, (int32_t)mx_level(MX_ECHO), EN_ALGO, 0);   /* MASTER REVERB: the echo's */
+    tag(SPX(786), SPY(288), EN_ALGO);
+    ac_rocker(845, 192, 1);                  /* POWER on; the lamp: limiting; GND/REV, BRIGHT */
+    cv_rect(SPX(828) - 1, SPY(225) - 1, SPX(862) - SPX(828) + 2, SPY(238) - SPY(225) + 2, grey(70));
+    cv_rect(SPX(828), SPY(225), SPX(862) - SPX(828), SPY(238) - SPY(225), gr >= 0.05f ? RGB(240, 36, 40) : RGB(96, 14, 18));
+    ac_rocker(845, 271, 1);
+    ac_rocker(845, 311, 1);
+}
+/* MIX HOME's knob p turned: MIX CHANNELS', the camera in on channels 1-4 from the whole front */
+static void zoom_mix(uint32_t p)
+{
+    mx_view(PG_MHOME);
+    zoom_dive(PG_MHOME, PG_MCH, p, 0, (int16_t)SPX(258), (int16_t)SPY(251), fm_log2f(240.0f / (float)(SPX(389) - SPX(128))));
 }
 static void shome_draw(void)
 {
@@ -11202,7 +11342,7 @@ static void panel_draw(void)                 /* the page's section panel, from u
             rhome_draw();
         else if (ui.page == PG_SHOME)
             shome_draw();
-        else if (ui.page == PG_MHOME)
+        else if (MIX_PAGE(ui.page))
             mix_draw();
         else if (ui.page == PG_SIN || ui.page == PG_SECHO)
             se_close_draw();
@@ -11424,8 +11564,8 @@ static void draw(void)
 static uint32_t live(void)
 {
     switch (ui.page) {
-    case PG_MHOME:                           /* (the limiter's reduction, a tenth of a dB) */
-        return (uint32_t)(lim_g * 200.0f);
+    case PG_MHOME:                           /* (the limiter's reduction, a tenth of a dB; the FM-1's volume) */
+        return (uint32_t)(lim_g * 200.0f) | (uint32_t)plat_master() >> 6 << 8;
     case PG_AENV:
         return ui.env_sel == 1u ? voice.menv.stage : voice.amp.stage;
     case PG_LFO1:                            /* (its wave LEDs blink as the LFOs go) */

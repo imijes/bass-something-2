@@ -1,5 +1,5 @@
-# MIX HOME (HOME on the Space Echo's HOME): the strips' pans (SEL: PAN), the keys' mutes (F3 G3 A3 B3 C4) and solos (an
-# octave up), the limiter's ceiling (SELECT). tools/build.py bs2 --host, then from the repository's root
+# MIX HOME (HOME on the Space Echo's HOME) and MIX MODS: the strips' pans, the keys' mutes (F3 G3 A3 B3 C4) and solos
+# (an octave up), the strips' drive, FEEDBACK, the limiter's ceiling (BUS). tools/build.py bs2 --host, then from the repository's root
 #   bs2/build/host/bass-something-2_host bs2/tests/mix.txt bs2/build/host
 bank_init
 reboot
@@ -16,10 +16,18 @@ wait 1100
 expect modesw 0
 wait 1100
 expect page 59
-# the bass hard left: the right side silent
+# MIX MODS' PAN (SEL's third view: MIX CHANNELS' VOLUME, SPACE, then it): the bass hard left, the right side silent
 tap SEL
 wait 30
-said MIX PAN
+expect page 61
+said MIX CHANNEL VOLUME
+tap SEL
+wait 30
+said MIX SPACE SENDS
+tap SEL
+wait 30
+expect page 62
+said MIX PAN MODS
 spin K1 -127
 wait 30
 expect mix_pan0 0
@@ -76,10 +84,10 @@ key 14 down 100
 wait 30
 key 14 up
 said DRUMS SOLO OFF
-# DRIVE (SEL's third view): the bass's preamp at full, a note out louder (a small signal half the boost up)
+# DRIVE (SEL's next view): the bass's preamp at full, a note out louder (a small signal half the boost up)
 tap SEL
 wait 30
-said MIX DRIVE
+said MIX DRIVE MODS
 spin K1 127
 wait 30
 said BASS DRIVE 127
@@ -91,15 +99,19 @@ midi 80 30 00
 wait 600
 spin K1 -127
 wait 30
-# FEEDBACK (PRESET): low, nothing of its own; near full, it rings by itself with nothing playing; off, silent again
-turn PRESET 40
+# FEEDBACK (BUS's K1, SEL's next view): low, nothing of its own; near full, it rings by itself with nothing playing;
+# off, silent again
+tap SEL
+wait 30
+said MIX BUS MODS
+turn K1 40
 wait 30
 said FEEDBACK 40
 wait 1500
 expect mix_pkr >-1
 wait 500
 expect mix_pkr <2
-spin PRESET 127
+spin K1 127
 wait 30
 said FEEDBACK 127
 wait 3000
@@ -107,19 +119,13 @@ expect mix_pkr >-1
 wait 500
 expect mix_pkr >50
 expect mix_pkl >50
-spin PRESET -127
+spin K1 -127
 wait 300
 expect mix_pkr >-1
 wait 300
 expect mix_pkr <2
-tap SEL
-wait 30
-said MIX MASTER
-tap SEL
-wait 30
-said MIX LEVELS
-# the limiter: the ceiling down (SELECT), the bass held under it
-spin SELECT -127
+# the limiter: the ceiling down (BUS's K4), the bass held under it
+spin K4 -127
 wait 30
 said LIMITER CEILING -12.7 DB
 expect mix_pkr >-1
@@ -139,7 +145,7 @@ wait 600
 # full, FEEDBACK ringing by itself in it
 expect usb_audio_full 1
 master 0
-spin PRESET 127
+spin K1 127
 wait 30
 said FEEDBACK 127
 wait 3000
@@ -147,5 +153,20 @@ expect mix_pkr >-1
 wait 500
 expect mix_pkr >20
 master 4095
-spin PRESET -127
+spin K1 -127
 wait 300
+# SEL round again: MIX CHANNELS' VOLUME, then SPACE, K1 the bass's send into the Space Echo; ALGO MASTER REVERB, the
+# echo's return (its own volume)
+tap SEL
+wait 30
+expect page 61
+said MIX CHANNEL VOLUME
+tap SEL
+wait 30
+said MIX SPACE SENDS
+spin K1 20
+wait 30
+said BASS SPACE SEND
+spin ALGO -20
+wait 30
+said MASTER REVERB
