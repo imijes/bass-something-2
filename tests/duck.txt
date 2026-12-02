@@ -1,0 +1,63 @@
+# MIX's kick duck (DUCK MODS, SEL's fourth view on MIX HOME: K1 BASS, K3 PIANO, K4 ORGAN their dip under the kick, K2 on
+# the drums' row its RELEASE): off, a kick dips nothing; the bass's on, a full kick dips it 30 dB at once, back up by the
+# release; the piano's off still whole. tools/build.py bs2 --host, then from the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/duck.txt bs2/build/host
+wait 600
+listen
+tap HOME
+wait 700
+tap HOME
+wait 700
+tap HOME
+wait 700
+tap HOME
+wait 700
+tap HOME
+wait 2000
+expect page 59
+# off (its default): a kick, the bass whole
+midi 99 24 7F
+wait 10
+expect duck_bass 1000
+wait 1000
+tap SEL
+wait 30
+tap SEL
+wait 30
+tap SEL
+wait 30
+tap SEL
+wait 30
+expect page 62
+said MIX DUCK MODS
+spin K1 127
+wait 30
+said BASS DUCK -30.0 DB
+spin K2 -64
+wait 30
+said KICK DUCK RELEASE 20 MS
+spin K2 64
+wait 30
+said KICK DUCK RELEASE
+# a full kick: the bass 30 dB down at once (0.032), the piano untouched; back up by the release
+midi 99 24 7F
+wait 10
+expect duck_bass <40
+expect duck_piano 1000
+wait 300
+expect duck_bass >500
+wait 1500
+expect duck_bass >995
+# a soft kick dips it less
+midi 99 24 20
+wait 10
+expect duck_bass >300
+expect duck_bass <700
+wait 1500
+# off again: K1 down, a kick dips nothing
+spin K1 -127
+wait 30
+said BASS DUCK OFF
+midi 99 24 7F
+wait 10
+expect duck_bass 1000

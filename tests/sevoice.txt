@@ -22,6 +22,16 @@ wait 300
 tap SEL
 wait 300
 said ECHO TAPE
+# its PAN (K3: the echo's return in the mix), beside WOW (K4): the middle, then hard left, back
+expect mix_pan4 64
+spin K3 -64
+wait 30
+said ECHO PAN L64
+expect mix_pan4 0
+spin K3 64
+wait 30
+said ECHO PAN C
+expect mix_pan4 64
 tap SEL
 wait 300
 said ECHO VOICE

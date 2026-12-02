@@ -531,6 +531,8 @@ static uint32_t dt_rng = 1u;                 /* the noise's: never reset, so eac
 static float dt_test_gain = 1.0f;            /* (the host's dt_gain: renders well above its 16-bit files' floor) */
 static uint32_t dt_hits;                     /* (the host's: hits played, for tests/drums.txt) */
 #endif
+static float dt_kick;                        /* the loudest kick hit since MIX's last block (0..1: its level), for the
+                                              * mix's duck (app.c duck_gains) */
 
 #define DT_CYM_VOL 10u                       /* the cymbals' first VOLUME: about 3.5 dB under the rest (user: too loud at 15) */
 static void dt_init(void)
@@ -670,6 +672,8 @@ static void dt_hit(uint32_t d, uint32_t tune, uint32_t level)
     dt_hits++;
 #endif
     dt_flash |= 1u << d;
+    if (d == DT_BASS && (float)level * (1.0f / 255.0f) > dt_kick)
+        dt_kick = (float)level * (1.0f / 255.0f);
     tune &= 15u;
     rom = v->rom;
     rate = (float)v->rate[tune] * (1.0f / 4096.0f);

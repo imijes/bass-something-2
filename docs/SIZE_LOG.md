@@ -292,3 +292,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-02 | 774b260+ | bass HOME: the case off bs2.webp (tools/bs_face.py): its end cheeks' shading, rounded top corners, a lit outline | 518,456 | +228 | 63,108 | 61,864 | +0 | 36,440 | 310,668 |
 | 2026-12-02 | 22d0a36+ | organ HOME: its parts' colours off the B-3 photos (tools/b3_face.py): the rack's lip, the walnut end cheeks, the slip's black | 518,652 | +196 | 62,912 | 61,864 | +0 | 36,440 | 310,668 |
 | 2026-12-02 | e32e49a+ | drum HOME: the case off the faceplate photo (tools/dt_case.py): walnut cheeks' round and grain, the gap, the plate's grey, its top's shadow, its foot's lit edge | 518,872 | +220 | 62,692 | 61,864 | +0 | 36,440 | 310,668 |
+| 2026-12-02 | 91077df+ | MIX: the kick's duck (DUCK MODS: bass, piano, organ dip under the kick, its release; MODS' columns PAN, DUCK, free, BUS) | 518,728 | -144 | 62,836 | 61,928 | +64 | 36,376 | 310,680 |

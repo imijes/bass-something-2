@@ -125,8 +125,11 @@ key 14 down 100
 wait 30
 key 14 up
 said DRUMS SOLO OFF
-# FEEDBACK (BUS's K1, SEL's next view): low, nothing of its own; near full, it rings by itself with nothing playing;
+# FEEDBACK (BUS's K1, SEL's view after DUCK): low, nothing of its own; near full, it rings by itself with nothing playing;
 # off, silent again
+tap SEL
+wait 30
+said MIX DUCK MODS
 tap SEL
 wait 30
 said MIX BUS MODS

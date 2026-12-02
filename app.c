@@ -126,6 +126,9 @@ typedef struct {
                                           * after them both (0: POST) */
     uint8_t mix_lvl[4];                  /* MIX HOME's channels' LEVEL, as the Bestie's (MX_BASS .. MX_ORGAN): 0 off, 64
                                           * unity (noon), 127 +20 dB into the mix's shared overdrive */
+    uint8_t mix_duck[4];                 /* DUCK MODS' K1-K4, by MX_*: the bass's, the piano's, the organ's dip under the
+                                          * kick (0 none .. 127: 30 dB at a full hit); the drums' row the dip's RELEASE
+                                          * (0: 20 ms .. 127: 1 s) */
 } settings_t;
 /* GLO RMI's ROUTE: the RMI's notes (its keys, its channel's) into the bass, as its keys; what the bass plays (its
  * keys, its arp, its sequencer) on the RMI too. One hop: a note routed is never routed again, nor sent out, so BOTH
@@ -161,6 +164,7 @@ static uint32_t ms_stamp(void) { return (plat_ms() - 1u) | 1u; }
 #define SET_V15_SIZE offsetof(settings_t, mix_drive) /* the record before its drives and FEEDBACK */
 #define SET_V16_SIZE offsetof(settings_t, se_pre)    /* the record before the echo's PRE sends */
 #define SET_V17_SIZE offsetof(settings_t, mix_lvl)   /* the record before the Bestie's levels */
+#define SET_V18_SIZE offsetof(settings_t, mix_duck)  /* the record before the kick's duck */
 enum { CH_OFF = 0, CH_ALL = 17 };
 enum { CLK_AUTO, CLK_INT, CLK_EXT, NCLK };   /* MIDI clock followed when it comes; never; always (none: stopped) */
 enum { VC_SOFT, VC_NORMAL, VC_HARD, VC_OFF, NVC };   /* (OFF last: a stored setting keeps its curve) */
@@ -1601,6 +1605,24 @@ static inline float out_soft(float s)
 /* MIX HOME (the mix, last): each strip's pan, mute and solo, ramped over a block; then the limiter, a look-ahead of
  * LIM_LA samples on both sides, its ceiling a hard one after it (out_soft's place) */
 static float mx_g[NMX][2];                   /* each strip's gains now, left and right (the block's aim at its end) */
+/* the kick's duck (DUCK MODS): a kick's hit (dt_hit: dt_kick, its level) sets the envelope at once, at least to it; it
+ * falls by the RELEASE's time constant a block. Each ducked strip's gain under it, worked out a block (the block's
+ * ramp from the last's to this one's, as the strips' gains: the dip's attack a block, 2.9 ms) */
+static float dk_env, dk_g[NMX] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+#define DUCK_DB 30.0f                        /* the dip at 127 and a full hit */
+static void duck_gains(float gd[NMX], uint32_t n)
+{
+    uint32_t c;
+    if (dt_kick > dk_env)
+        dk_env = dt_kick;
+    dt_kick = 0.0f;
+    for (c = 0; c < NMX; c++)
+        gd[c] = c != MX_DRUMS && c != MX_ECHO && set.mix_duck[c] && dk_env > 1e-4f
+              ? fm_db2lin(-(float)set.mix_duck[c] * (DUCK_DB / 127.0f) * dk_env) : 1.0f;
+    dk_env *= fm_expf(-(float)n / (0.02f * fm_exp2f((float)set.mix_duck[MX_DRUMS] * (5.644f / 127.0f)) * BS2_RATE));
+    if (dk_env < 1e-4f)
+        dk_env = 0.0f;
+}
 /* a channel's LEVEL (the Bestie's): 0 off, noon (64) unity, 127 +20 dB; under unity square law (-12 dB at 32) */
 static float mx_lvl_g(uint32_t v)
 {
@@ -2146,10 +2168,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         float aim[NMX][2];
         mx_par_t mp;
         uint32_t uon = 0;
+        float gd[NMX];
         mx_aim(aim);
-        for (i = 0; i < NMX; i++) {
-            mp.g[i][0] = mx_g[i][0], mp.g[i][1] = mx_g[i][1];
-            mp.dg[i][0] = (aim[i][0] - mx_g[i][0]) * inv, mp.dg[i][1] = (aim[i][1] - mx_g[i][1]) * inv;
+        duck_gains(gd, n);
+        for (i = 0; i < NMX; i++) {          /* (each strip's gains under the kick's duck: the last block's to this one's) */
+            mp.g[i][0] = mx_g[i][0] * dk_g[i], mp.g[i][1] = mx_g[i][1] * dk_g[i];
+            mp.dg[i][0] = (aim[i][0] * gd[i] - mp.g[i][0]) * inv, mp.dg[i][1] = (aim[i][1] * gd[i] - mp.g[i][1]) * inv;
+            dk_g[i] = gd[i];
             mx_drv_set(&mp.dv[i], 0u);           /* (the strips' own drives retired: the Bestie's overdrive the mix's, bus) */
         }
         mx_drv_set(&mp.od, set.mix_odrive);
@@ -2349,6 +2374,7 @@ static void settings_defaults(settings_t *s)
     memset(s->mix_lvl, 64, sizeof s->mix_lvl);   /* (its channels' levels at unity) */
     s->mix_ceil = 124;
     s->mix_tone = 64;
+    s->mix_duck[MX_DRUMS] = 64;              /* (the duck off; its release, when on, about 140 ms) */
     s->magic = SET_MAGIC;
     s->octave = 0;
     s->slot = 0;
@@ -2448,7 +2474,7 @@ _Static_assert(offsetof(patch_t, env_trig) == BANK_V10_PSIZE, "version 10's: 11'
 _Static_assert(offsetof(patch_t, lfo_delay) == BANK_V11_PSIZE, "version 11's: 12's without the LFOs' delay on");
 _Static_assert(offsetof(patch_t, ofm) == BANK_V12_PSIZE, "version 12's: 13's without Osc Filter Mod on");
 _Static_assert(sizeof(settings_t) <= PLAT_STORE_MAX, "the settings fit a store object");
-_Static_assert(sizeof(settings_t) == SET_V17_SIZE + 4u, "the settings end with no padding");
+_Static_assert(sizeof(settings_t) == SET_V18_SIZE + 4u, "the settings end with no padding");
 _Static_assert(offsetof(settings_t, mw_amt[3]) < 256u, "every setting a param_t's offset (a byte) reaches");
 static bank_t bank[NBANKP] PLAT_POOL;
 #define BANK_P(s) (bank[(s) / NPSLOT].p[(s) % NPSLOT])   /* slot s's patch */
@@ -3224,7 +3250,9 @@ static const param_t PARAMS[NPAGES][NE] = {
     [PG_SMOD] = {[EN_PRESET] = {"TEMPO SYNC", SF(se_sync), 0, 1, OFF_ON}, [EN_K1] = {"BASS SEND", SF(se_send[0]), 0, 127, 0},
                  [EN_K2] = {"DRUM SEND", SF(se_send[1]), 0, 127, 0}, [EN_K3] = {"PIANO SEND", SF(se_send[2]), 0, 127, 0},
                  [EN_K4] = {"ORGAN SEND", SF(se_send_b3), 0, 127, 0}},
-    [PG_STAPE] = {[EN_K1] = {"WOW", SF(se_wow), 0, 127, 0}},   /* (the tape's: on K4 as it was, ENC_MAP) */
+    [PG_STAPE] = {[EN_K1] = {"ECHO PAN", SF(mix_pan[MX_ECHO]), 0, 127, 0}, [EN_K2] = {"WOW", SF(se_wow), 0, 127, 0}},
+                                             /* (the echo's return's pan in the mix (MIX MODS' PAN the channels' alone), the
+                                              * tape's WOW on K4 as it was: ENC_MAP) */
                                              /* (ECHO SENDS: knob_turn's own, the record past SF's byte) */
 };
 /* SUB OSC + MIXER's switch, as the Bass Station II's: what its K4 sets, from the switch's bottom (NOISE, the start) up; EXT, the
@@ -3756,7 +3784,8 @@ static const uint8_t ENC_MAP[NPAGES] = {
     [PG_SEQ] = EMAP(EP_ROW, 0),                                /* SEQ, LENGTH, STEP */
     [PG_FMOD] = EMAP(EP_SAME, 3), [PG_EFX] = EMAP(EP_SAME, 2), [PG_XMOD] = EMAP(EP_SAME, 2), [PG_ATOUCH] = EMAP(EP_SAME, 0),
     [PG_AMOD] = EMAP(EP_SAME, 2), [PG_GDISP] = EMAP(EP_SAME, 2), [PG_RPAT] = EMAP(EP_SAME, 1),
-    [PG_SIN] = EMAP(EP_SAME, 0), [PG_STAPE] = EMAP(EP_SAME, 3),   /* (ECHO TAPE's WOW on K4, where ECHO MODS had it) */
+    [PG_SIN] = EMAP(EP_SAME, 0), [PG_STAPE] = EMAP(EP_SAME, 2),   /* (ECHO TAPE's PAN on K3, WOW on K4 where ECHO MODS had
+                                                               * it) */
     [PG_GMO] = EMAP(EP_SAME, 1),                               /* LENGTH, SPEED, SMOOTH on K2-K4 (K1's place: MEMORY) */                               /* MODE on PRESET, INPUT on K4 */
 };
 static uint32_t enc_logical(uint32_t p)       /* physical encoder p: what it is on this page (NE: nothing) */
@@ -4368,9 +4397,14 @@ static int dt_knobs_split(void)              /* PRESET the left display, ALGO th
     const uint32_t f = ui.dt_fn;
     return f == DTF_TIME || f == DTF_BPAT || f >= DTF_BINS;
 }
+static void mx_pan_text(uint32_t v, char *t);
 static void knob_text(uint32_t k, char *t)
 {
     const param_t *q;
+    if (ui.page == PG_STAPE && k == EN_K1) {   /* (the echo's pan: L64 .. C .. R63, as MIX MODS') */
+        mx_pan_text(set.mix_pan[MX_ECHO], t);
+        return;
+    }
     if ((MIX_PAGE(ui.page) || ui.page == PG_SSEND) && mix_val_text(k, t))   /* (their knobs: knob_turn's own) */
         return;
     if ((ui.page == PG_GMIDI || ui.page == PG_GCC) && k == EN_K4) {   /* (the organ's channel, stored swapped) */
@@ -5169,7 +5203,7 @@ static const char *const HINT[NPAGES][NE] = {
                  "Piano into the echo", "Organ into the echo"},
     [PG_SSEND] = {[EN_K1] = "Bass send: before or after its level", "Drum send: before or after its level",
                   "Piano send: before or after its level", "Organ send: before or after its level"},
-    [PG_STAPE] = {[EN_K1] = "Tape wobble"},
+    [PG_STAPE] = {[EN_K1] = "The echo's return in the mix: left to right", [EN_K2] = "Tape wobble"},
     [PG_GDISP] = {[EN_PRESET] = "Zoom on what turns", [EN_K1] = "These hints", "Pop-up time"},
     [PG_GMO] = {"Whose loop", "What records", "Right: clear it", "Loop length", "Playback speed", "Glide moves"},
     [PG_GRND] = {[EN_PRESET] = "Pick a seed slot"},
@@ -7858,7 +7892,7 @@ static void mod_draw(void)
                                           {"KEYSYNC", "SPEED/SYNC", "SLEW"}, {"SEQ RETRIG", "SWING"},
                                           {"BASS SEND", "DRUM SEND", "PIANO SEND", "ORGAN SEND"},
                                           {"FILTER", "LFO1 PITCH", "LFO2 SPEED", "KEYS FROM"},
-                                          {"FILTER", "LFO1 PITCH", "LFO2 FILT", "OSC2 PITCH"}, {"WOW"}};
+                                          {"FILTER", "LFO1 PITCH", "LFO2 FILT", "OSC2 PITCH"}, {"PAN", "WOW"}};
     static const char *const ENV_T[3] = {"ENV MOD: AMP ENV", "ENV MOD: MOD ENV", "ENV MOD: AMP+MOD"};
     const int env = ui.page == PG_EMOD ? 1 : ui.page == PG_LFO2 ? 2 : ui.page == PG_AMOD ? 3 : ui.page == PG_SMOD ? 4
                     : ui.page == PG_ATOUCH ? 5 : ui.page == PG_WHEELS ? 6 : ui.page == PG_STAPE ? 7 : 0;
@@ -8656,9 +8690,9 @@ static void svoice_draw(void)
 static const char *const MX_NAME[NMX] = {"BASS", "DRUMS", "PIANO", "ORGAN", "ECHO"};
 enum { MC_VOL, MC_REV, NMC };                /* MIX CHANNELS' columns (SEL) */
 static const char *const MC_NAME[NMC] = {"VOLUME", "SPACE"};
-enum { MM_PAN, MM_BUS, NMM };                /* MIX MODS' (the strips' own drives retired: the Bestie's overdrive is
+enum { MM_PAN, MM_DUCK, MM_BUS, NMM };                /* MIX MODS' (the strips' own drives retired: the Bestie's overdrive is
                                               * the mix's, its channels' LEVEL past noon) */
-static const char *const MMC_NAME[NMM] = {"PAN", "BUS"};
+static const char *const MMC_NAME[NMM] = {"PAN", "DUCK", "BUS"};
 static const char *const MB_NAME[4] = {"FEEDBACK", "TONE", "OUTPUT DRIVE", "CEILING"};   /* BUS's K1-K4 */
 static uint8_t *mm_ref(uint32_t j)
 {
@@ -8711,7 +8745,7 @@ static uint8_t *mx_ref(uint32_t k)           /* what K1-K4 set here: 0 VOLUME's 
         return 0;
     if (ui.page != PG_MMOD)
         return ui.page == PG_MCH && ui.mview == MC_REV ? (r < 3u ? &set.se_send[r] : &set.se_send_b3) : &set.mix_lvl[r];
-    return ui.mmod == MM_PAN ? &set.mix_pan[r] : mm_ref(r);
+    return ui.mmod == MM_PAN ? &set.mix_pan[r] : ui.mmod == MM_DUCK ? &set.mix_duck[r] : mm_ref(r);
 }
 static int mix_val_text(uint32_t k, char *t);
 static void mx_title(uint32_t k, char *n)     /* knob k's name, as said */
@@ -8725,6 +8759,8 @@ static void mx_title(uint32_t k, char *n)     /* knob k's name, as said */
         text_cat(n, MX_NAME[r]), text_cat(n, MC_SAY[ui.page == PG_MCH ? ui.mview : MC_VOL]);
     else if (ui.mmod == MM_BUS)
         text_cat(n, r == 3u ? "LIMITER CEILING" : MB_NAME[r]);
+    else if (ui.mmod == MM_DUCK)
+        text_cat(n, r == MX_DRUMS ? "KICK DUCK RELEASE" : MX_NAME[r]), text_cat(n, r == MX_DRUMS ? "" : " DUCK");
     else
         text_cat(n, MX_NAME[r]), text_cat(n, " PAN");
 }
@@ -8806,6 +8842,21 @@ static int mix_val_text(uint32_t k, char *t)   /* what knob k sets here, as its 
         return 0;
     if (ui.page == PG_MMOD && ui.mmod == MM_PAN)
         mx_pan_text(*v, t);
+    else if (ui.page == PG_MMOD && ui.mmod == MM_DUCK && r == MX_DRUMS) {   /* (the release: 20 ms .. 1 s) */
+        int_text((int32_t)(20.0f * fm_exp2f((float)*v * (5.644f / 127.0f)) + 0.5f), t);
+        text_cat(t, " MS");
+    } else if (ui.page == PG_MMOD && ui.mmod == MM_DUCK) {   /* (the dip at a full hit: OFF, -0.2 .. -30.0 DB) */
+        const int32_t d = (int32_t)((float)*v * (DUCK_DB * 10.0f / 127.0f) + 0.5f);
+        if (!*v)
+            text_cat(t, "OFF");
+        else {
+            text_cat(t, "-");
+            int_text(d / 10, t + strlen(t));
+            text_cat(t, ".");
+            int_text(d % 10, t + strlen(t));
+            text_cat(t, " DB");
+        }
+    }
     else if (ui.page == PG_MMOD && ui.mmod == MM_BUS && r == 3u)
         mx_ceil_text(t);
     else
@@ -8819,6 +8870,8 @@ static const char *mix_hint(uint32_t k)       /* its knobs' hints, by the page a
                                            {"Bass into the Space Echo", "Drums into the Space Echo", "Piano into the Space Echo",
                                             "Organ into the Space Echo"}};
     static const char *const HM[NMM][4] = {{"Bass pan", "Drums pan", "Piano pan", "Organ pan"},
+                                           {"Bass dips under the kick", "The dip's release after a kick",
+                                            "Piano dips under the kick", "Organ dips under the kick"},
                                            {"Feedback: the mix into itself", "Feedback: the howl's pitch", "Output drive",
                                             "Limiter ceiling: the most out"}};
     if (k == EN_SELECT)
@@ -8831,8 +8884,9 @@ static const char *mix_hint(uint32_t k)       /* its knobs' hints, by the page a
 }
 static void mix_button(uint32_t k)
 {
-    if (k == B_SEL) {                        /* its views in turn: CHANNELS' VOLUME, SPACE; MODS' PAN, DRIVE, BUS */
-        static const char *const SAY[NMC + NMM + 1u] = {"CHANNEL LEVEL", "SPACE SENDS", "PAN MODS", "BUS MODS", "MASTER"};
+    if (k == B_SEL) {                        /* its views in turn: CHANNELS' VOLUME, SPACE; MODS' PAN, DUCK, BUS */
+        static const char *const SAY[NMC + NMM + 1u] = {"CHANNEL LEVEL", "SPACE SENDS", "PAN MODS", "DUCK MODS", "BUS MODS",
+                                                                         "MASTER"};
         uint32_t v = ui.page == PG_MCH ? ui.mview + 1u : ui.page == PG_MMOD ? NMC + ui.mmod + 1u : ui.page == PG_MMAS ? 0u : 0u;
         v %= NMC + NMM + 1u;
         if (v < NMC)
@@ -9066,16 +9120,15 @@ static void mix_draw(void)
     }
     const int32_t kp = home ? 12 : 10;       /* (the knobs' skirts: up close a little under the photo's, room for the
                                               * print round them) */
-    if (!home) {                             /* the mods' label tape: PAN over and under its column; F/B, TONE, DRIVE over
-                                              * row 1's, CEILING under row 4's */
-        static const char *const BT[3] = {"F/B", "TONE", "DRIVE"};
-        const uint16_t pan = ui.page == PG_MMOD && ui.mmod == MM_PAN ? P_CYAN : RGB(235, 235, 235),
-                       bus = ui.page == PG_MMOD && ui.mmod == MM_BUS ? P_CYAN : RGB(235, 235, 235);
-        dymo(SPX(KX[1][0]), SPY(169) - 4, "PAN", pan);
-        dymo(SPX(KX[1][0]), SPY(329) - 3, "PAN", pan);
-        for (c = 0; c < 3u; c++)
-            dymo(SPX(KX[1][c + 1u]), SPY(169) - 4, BT[c], bus);
-        dymo(SPX(KX[1][3]), SPY(329) - 3, "CEILING", bus);
+    if (!home) {                             /* the mods' label tape over and under their columns: PAN, DUCK (the
+                                              * drums' row its RELEASE), the third free, BUS (F/B, TONE, DRIVE, CEILING
+                                              * down it) */
+        static const uint8_t TC[3] = {0, 1, 3};
+        for (c = 0; c < NMM; c++) {
+            const uint16_t ink = ui.page == PG_MMOD && ui.mmod == c ? P_CYAN : RGB(235, 235, 235);
+            dymo(SPX(KX[1][TC[c]]), SPY(169) - 4, MMC_NAME[c], ink);
+            dymo(SPX(KX[1][TC[c]]), SPY(329) - 3, c == MM_BUS ? "CEILING" : MMC_NAME[c], ink);
+        }
     }
     for (c = 0; c < 8u; c++) {               /* the channels: 1-4 the instruments, 5-8 the mods */
         const uint32_t bk = c / 4u, r = c % 4u, kr = EN_K1 + r;
@@ -9098,18 +9151,17 @@ static void mix_draw(void)
                 tag(SPX(KX[0][home ? 0u : MCOL[ui.mview]]), SPY(RY[r]), kr);
         } else {
             const int ms = ui.page == PG_MMOD;
+            const uint32_t ducks = (set.mix_duck[MX_BASS] | set.mix_duck[MX_PIANO] | set.mix_duck[MX_ORGAN]) != 0u;
+            /* the columns down the row: PAN, DUCK (the drums' row the release), free, BUS (row 1-4: F/B, TONE, DRIVE,
+             * CEILING); K1-K4 the column's, a row each */
             ac_knob(KX[1][0], RY[r], kp, set.mix_pan[r], ms && ui.mmod == MM_PAN ? kr : NE, 1);
-            /* BUS: F/B, TONE, DRIVE along row 1 (K1-K3), CEILING row 4's last (K4); the rest free (the kick's duck, next) */
-            const uint32_t bk = ms && ui.mmod == MM_BUS;
-            for (v = 1; v < 4u; v++) {
-                const uint32_t j = r == 0u ? v - 1u : r == 3u && v == 3u ? 3u : 4u;   /* (BUS's knob here: 4 none) */
-                ac_knob(KX[1][v], RY[r], kp, j < 4u ? *mm_ref(j) : 0, bk && j < 4u ? EN_K1 + j : NE, 0);
-                if (bk && j < 4u)
-                    tag(SPX(KX[1][v]), SPY(RY[r]), EN_K1 + j);
-            }
-            ac_rocker(RX[1], RY[r] - 2, 1);   /* (free: nothing on them yet) */
-            if (ms && ui.mmod == MM_PAN)
-                tag(SPX(KX[1][0]), SPY(RY[r]), kr);
+            ac_knob(KX[1][1], RY[r], kp, set.mix_duck[r], ms && ui.mmod == MM_DUCK ? kr : NE, 0);
+            ac_knob(KX[1][2], RY[r], kp, 0, NE, 0);
+            ac_knob(KX[1][3], RY[r], kp, *mm_ref(r), ms && ui.mmod == MM_BUS ? kr : NE, 0);
+            ac_rocker(RX[1], RY[r] - 2, r == MX_DRUMS ? !ducks : !set.mix_duck[r]);   /* (IN: the strip ducked; the
+                                              * drums': the kick ducking any) */
+            if (ms)
+                tag(SPX(KX[1][ui.mmod == MM_PAN ? 0u : ui.mmod == MM_DUCK ? 1u : 3u]), SPY(RY[r]), kr);
         }
         if (!home) {
             se_lbl(SPX(RX[bk]) - SPR(11), SPY(RY[r]) + SPR(12), "IN", P_SILK);
@@ -12770,6 +12822,8 @@ int app_expect(const char *what, int *got)
         *got = (int32_t)(lim_min * 1000.0f + 0.5f), lim_min = 1.0f;
     else if (!strcmp(what, "mix_pan0"))
         *got = set.mix_pan[0];
+    else if (!strcmp(what, "mix_pan4"))      /* (the echo's return's: ECHO TAPE's PAN) */
+        *got = set.mix_pan[MX_ECHO];
     else if (!strcmp(what, "splash_w")) {   /* (the splash's widest line under the name, in pixels: under 236 to fit) */
         uint32_t i;
         *got = 0;
@@ -12777,6 +12831,10 @@ int app_expect(const char *what, int *got)
             *got = text_w(&FONT_XS, SPLASH_LINES[i]) > *got ? text_w(&FONT_XS, SPLASH_LINES[i]) : *got;
     } else if (!strcmp(what, "mix_lvl0"))
         *got = set.mix_lvl[0];
+    else if (!strcmp(what, "duck_bass"))     /* (the bass's gain under the kick's duck, in 1/1000) */
+        *got = (int32_t)(dk_g[MX_BASS] * 1000.0f + 0.5f);
+    else if (!strcmp(what, "duck_piano"))
+        *got = (int32_t)(dk_g[MX_PIANO] * 1000.0f + 0.5f);
     else if (!strcmp(what, "mix_mute"))
         *got = set.mix_mute;
     else if (!strcmp(what, "mix_solo"))
