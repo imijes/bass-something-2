@@ -287,3 +287,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-02 | 5e7929c+ | Pop-ups after Knob Zoom at 1x; turning value+hint on the keys strip; two-line hints; MIX master dive fix, ALGO ignored | 515,772 | +1,152 | 65,792 | 61,864 | +48 | 36,440 | 310,668 |
 | 2026-12-02 | b134c1d+ | MIX: K1-K4 nothing on MIX MASTER; the 850's cheeks measured (tools/ac_face.py) | 516,068 | +296 | 65,496 | 61,864 | +0 | 36,440 | 310,668 |
 | 2026-12-02 | b134c1d+ | MIX: right cheek the left's mirror, no K tags on MIX MASTER; splash: the inspirations scroll in | 516,420 | +352 | 65,144 | 61,864 | +0 | 36,440 | 310,668 |
+| 2026-12-02 | 49c519d+ | RMI HOME: the piano off FRONT2 (tools/rmi_face.py), raised, the legs' tops under it | 517,652 | +1,232 | 63,912 | 61,864 | +0 | 36,440 | 310,668 |

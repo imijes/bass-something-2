@@ -8152,11 +8152,18 @@ static void rview_draw(void)
 /* RMI HOME (Piano Something 368X): as the other two HOMEs, its name, what plays (no display: the 368X has none); the strip
  * (PIANO PANEL's) slid down to the keys (the footer's, its keyboard); between them its notes as they ring, each a bar at
  * its key's place as tall as its level now, the most it reached falling slowly over it (rbar_paint) */
-/* the front panel, as FRONT1 has it (from x 258 at 0.41 a pixel; the rail's foot, y 299, on the keys) */
-#define RFX(x) (6 + (int32_t)(((x) - 258) * 41 / 100))
-#define RFY(y) (TALL_H - (int32_t)((299 - (y)) * 41 / 100))
+/* the piano on its legs, as FRONT2 has it (tools/rmi_face.py's: the photo at 1000 px wide, levelled; 0.45 of its
+ * pixels, its axis, x 483.5, the screen's middle; the rail's foot, y 274, at row 140, the legs' tops under it). RFX
+ * rounds away from the axis, so a part and its mirror (967 - x) land a pixel for a pixel */
+static int32_t rfx(float x)
+{
+    const float v = (x - 483.5f) * 0.45f;
+    return 120 + (int32_t)(v >= 0.0f ? v + 0.5f : v - 0.5f);
+}
+#define RFX(x) rfx((float)(x))
+#define RFY(y) (140 - (int32_t)((274.0f - (float)(y)) * 0.45f + 0.5f))
 static void seg_display(int32_t x, int32_t y, const char *t, uint32_t n);
-enum { RB_X = 6, RB_Y = 82, RB_W = 228, RB_H = 32 };   /* the bars' place, over the front panel (the voice's line
+enum { RB_X = 6, RB_Y = 54, RB_W = 228, RB_H = 30 };   /* the bars' place, over the front panel (the voice's line
                                                   * above them) */
 static float rb_pk[RMI_NK];                  /* each key's mark: the most its level reached, falling */
 static uint32_t rb_at;                       /* (when the marks last fell) */
@@ -8209,10 +8216,96 @@ static void rbar_frame(void)                 /* the bars alone, over HOME as it'
     rbar_paint();
     cv_blit(0, 20 + RB_Y);
 }
+/* RMI HOME's piano, its case to its legs' tops: each row's band as rmi_face measured it, the case's left edge (its
+ * outline's knees; the right the left's mirror), the keys (40 white, F to C, a black key on each F G A C D), the rail's
+ * straps and buckles, the legs' chrome mounts and rods (the left's lines; the right's their mirror) */
+static void rmi_case(void)
+{
+    static const int16_t KY[11] = {160, 163, 201, 205, 210, 223, 250, 256, 263, 271, 274},
+                         KX[11] = {248, 246, 242, 240, 236, 236, 229, 229, 230, 234, 238};
+    static const float ROD[4][3] = {{291.2f, -0.0801f, 74}, {284.1f, -0.0291f, 188}, {321.5f, -0.1173f, 133},
+                                    {327.4f, -0.0982f, 175}};   /* (x = a + b y, the photo's shade) */
+    static const int16_t BK[4] = {286, 298, 370, 383};   /* (the left strap's buckles; the right's their mirror) */
+    int32_t y, i;
+    for (y = RFY(157); y < TALL_H; y++) {
+        const float py = 274.0f - (float)(140 - y) / 0.45f;
+        int32_t xl, xr;
+        uint16_t c;
+        if (py < 160.0f) {                   /* the lid's top, going back: grey, its seven bumps */
+            cv_rect(RFX(297), y, RFX(670) - RFX(297), 1, RGB(156, 160, 159));
+            for (i = 0; i < 7; i++)
+                cv_rect(RFX(483.5f + 45.5f * (float)(i - 3)) - 1, y, 2, 1, grey(40));
+            continue;
+        }
+        if (py >= 274.5f) {                  /* the legs: the mounts, then the rods splaying out */
+            if (py < 287.0f) {               /* (a mount: its bright left block, its shaded right, the left's foot
+                                              * higher; the right mount the left's mirror) */
+                const int32_t a = RFX(256), m = RFX(271), b = RFX(301);
+                const int fl = py < 283.0f, top = py < 276.5f;
+                if (fl)
+                    cv_rect(a, y, m - a, 1, top ? grey(235) : grey(205)), cv_rect(240 - m, y, m - a, 1, top ? grey(235) : grey(205));
+                cv_rect(m, y, b - m, 1, top ? grey(200) : py < 285.0f ? grey(92) : grey(170));
+                cv_rect(240 - b, y, b - m, 1, top ? grey(200) : py < 285.0f ? grey(92) : grey(170));
+                cv_rect(a, y, 1, 1, grey(70)), cv_rect(239 - a, y, 1, 1, grey(70));
+                continue;
+            }
+            for (i = 0; i < 4; i++) {        /* (a rod: its shaded edge, its bright core) */
+                const int32_t x = RFX(ROD[i][0] + ROD[i][1] * py);
+                cv_rect(x - 1, y, 1, 1, grey(70 + (int32_t)(ROD[i][2] * 0.3f)));
+                cv_rect(x, y, 1, 1, grey(150 + (int32_t)(ROD[i][2] * 0.4f)));
+                cv_rect(239 - x, y, 1, 1, grey(70 + (int32_t)(ROD[i][2] * 0.3f)));
+                cv_rect(239 - x - 1, y, 1, 1, grey(150 + (int32_t)(ROD[i][2] * 0.4f)));
+            }
+            continue;
+        }
+        for (i = 0; i < 10 && py >= (float)KY[i + 1]; i++)
+            ;
+        {
+            const float f = i < 10 ? (py - (float)KY[i]) / (float)(KY[i + 1] - KY[i]) : 1.0f;
+            const float l = (float)KX[i] + f * (float)((i < 10 ? KX[i + 1] : KX[i]) - KX[i]);
+            xl = RFX(l), xr = 240 - xl;
+        }
+        c = py < 176.0f ? (py >= 163.0f && py < 165.5f ? grey(92) : RGB(37, 38, 37))   /* the lid, its shine */
+          : py < 210.0f ? RGB(37, 38, 37)                                             /* (the panel's frame) */
+          : py < 223.0f ? RGB(106, 109, 106)                                          /* the strip over the keys */
+          : py < 250.0f ? RGB(12, 13, 11)                                             /* the key bed's black */
+          : py < 268.0f ? RGB(27, 27, 26) : RGB(44, 44, 43);                          /* the rail, lit at its foot */
+        cv_rect(xl, y, xr - xl, 1, c);
+        cv_rect(xl, y, 1, 1, grey(100));     /* (lit at its edges, to stand off the screen's black) */
+        cv_rect(xr - 1, y, 1, 1, grey(100));
+        if (py >= 176.0f && py < 210.0f) {   /* the sage panel, its grooves (5.35 photo pixels apart) */
+            const float s = 0.5f + 0.5f * fm_cosf((py - 177.0f) * (6.2832f / 5.35f));
+            cv_rect(RFX(253), y, RFX(714) - RFX(253), 1,
+                    RGB(160 - (int32_t)(19.0f * s), 172 - (int32_t)(19.0f * s), 158 - (int32_t)(21.0f * s)));
+        } else if (py >= 232.0f && py < 250.0f)   /* the keys: white, their fronts in shade */
+            cv_rect(RFX(252), y, RFX(693) - RFX(252), 1, py < 242.0f ? RGB(224, 226, 214) : RGB(100, 92, 80));
+    }
+    cv_rect(RFX(596), RFY(216), RFX(699) - RFX(596), 2, RGB(206, 209, 200));   /* the label plate, the button */
+    cv_rect(RFX(710), RFY(234), RFX(719) - RFX(710), 2, RGB(220, 220, 210));
+    for (i = 1; i < 40; i++) {               /* the white keys' gaps, the black keys */
+        const float x = 252.0f + (float)i * (441.0f / 40.0f);
+        const int32_t k = i % 7;
+        cv_rect(RFX(x), RFY(232), 1, RFY(250) - RFY(232), RGB(60, 58, 52));
+        if (k == 1 || k == 2 || k == 3 || k == 5 || k == 6)
+            cv_rect(RFX(x - 3.5f), RFY(232), RFX(x + 3.5f) - RFX(x - 3.5f), RFY(238) - RFY(232), RGB(18, 18, 18));
+    }
+    for (i = 0; i < 2; i++) {                /* the straps (their edges), the buckles' chrome frames */
+        const int32_t a = RFX(BK[1]), b = RFX(BK[2]);
+        const int32_t x0 = i ? 240 - b : a, w = b - a;
+        cv_rect(x0, RFY(258), w, 1, grey(52));
+        cv_rect(x0, RFY(268), w, 1, grey(52));
+    }
+    for (i = 0; i < 4; i++) {
+        const int32_t a = RFX(BK[i & 2]), b = RFX(BK[(i & 2) + 1]), t = RFY(257), h = RFY(270) - t;
+        const int32_t x0 = i & 1 ? 240 - b : a, w = b - a;
+        cv_rect(x0, t, w, h, grey(190));
+        cv_rect(x0 + 1, t + 1, w - 2, h - 2, RGB(30, 30, 30));
+    }
+}
 static void rhome_draw(void)
 {
     char vc[32];
-    int32_t y, x;
+    int32_t y;
     cv_rect(0, 0, 240, TALL_H, P_BG);
     cv_text(10, 12, &FONT_B, "PIANO", P_SILK);   /* the name; under its line the voice and its toggles (no display:
                                               * the 368X has none) */
@@ -8246,49 +8339,20 @@ static void rhome_draw(void)
                                               * close; PRESET's own tag on the panel) */
     }
     rbar_paint();
-    for (y = RFY(194); y < TALL_H; y++) {    /* the case: its lid's sides angled in, black; the silver strip in it, its
-                                              * grooves; the black under it, the keys' line, the rail over the keys */
-        const int32_t py = 299 - (TALL_H - y) * 100 / 41;
-        const int32_t l = py < 249 ? 284 - (py - 197) * 11 / 42 : 262, r = py < 249 ? 791 + (py - 197) * 12 / 42 : 811;
-        cv_rect(RFX(l), y, RFX(r) - RFX(l), 1, y == RFY(194) ? grey(110) : RGB(40, 40, 42));   /* (glossy black: lit at
-                                              * its edges, to stand off the screen's) */
-        cv_rect(RFX(l), y, 1, 1, grey(100));
-        cv_rect(RFX(r) - 1, y, 1, 1, grey(100));
-        if (py >= 208 && py < 249)
-            cv_rect(RFX(l + 8), y, RFX(r - 7) - RFX(l + 8), 1, (py - 208) / 5 & 1 ? grey(178) : grey(206));
-        else if (py >= 257 && py < 263)
-            cv_rect(RFX(281), y, RFX(770) - RFX(281), 1, RGB(222, 219, 202));
-        else if (py == 263 || py == 264)
-            cv_rect(RFX(l), y, RFX(r) - RFX(l), 1, grey(88));
-    }
-    for (x = 0; x < 60; x++)                 /* (the keys' gaps) */
-        cv_rect(RFX(281) + x * (RFX(770) - RFX(281)) / 60, RFY(257), 1, RFY(263) - RFY(257), RGB(60, 58, 52));
-    cv_rect(RFX(783), RFY(250), 4, 2, grey(220));   /* (its label) */
-    {                                        /* the rail's straps, their buckles */
-        static const int16_t B[4] = {325, 420, 650, 745};
-        uint32_t i;
-        for (i = 0; i < 4u; i += 2u)
-            cv_rect(RFX(B[i]), RFY(275), RFX(B[i + 1u]) - RFX(B[i]), RFY(284) - RFY(275), RGB(24, 24, 24));
-        for (i = 0; i < 4u; i++) {
-            cv_rect(RFX(B[i]) - 2, RFY(273), 5, 1, grey(190));
-            cv_rect(RFX(B[i]) - 2, RFY(285), 5, 1, grey(190));
-            cv_rect(RFX(B[i]) - 2, RFY(273), 1, RFY(285) - RFY(273), grey(190));
-            cv_rect(RFX(B[i]) + 2, RFY(273), 1, RFY(285) - RFY(273), grey(190));
-        }
-    }
+    rmi_case();
     {                                        /* BASS and VOL: slots, caps; the toggles' block, each lit as it's down */
         const uint32_t dn = rmi_down();
-        const int32_t t = RFY(212), h = RFY(236) - t;
+        const int32_t t = RFY(182), h = RFY(204) - t, ch = RFY(199) - RFY(191);
         uint32_t i;
-        cv_rect(RFX(464), t, 1, h, RGB(10, 10, 10));
-        cv_rect(RFX(612), t, 1, h, RGB(10, 10, 10));
-        cv_rect(RFX(464) - 2, t + h - 4 - (h - 4) * set.rmi_bass / 127, 5, 4, RGB(10, 10, 10));
-        cv_rect(RFX(612) - 2, t + h - 4 - (h - 4) * (127 - set.rvol_off) / 127, 5, 4, RGB(10, 10, 10));
-        cv_rect(RFX(490), RFY(214), RFX(587) - RFX(490), RFY(237) - RFY(214), RGB(12, 12, 12));
-        for (i = 0; i < 7u; i++)
-            cv_rect(RFX(501) + (int32_t)i * (RFX(576) - RFX(501)) / 7, RFY(216), 3, RFY(235) - RFY(216),
-                    dn >> i & 1u ? P_CYAN : RGB(229, 228, 211));
-        tag(RFX(538), RFY(225), EN_PRESET);
+        cv_rect(RFX(417), t, 1, h, RGB(10, 10, 10));
+        cv_rect(RFX(552), t, 1, h, RGB(10, 10, 10));
+        cv_rect(RFX(413), t + (h - ch) * (127 - set.rmi_bass) / 127, RFX(421) - RFX(413), ch, RGB(10, 10, 10));
+        cv_rect(RFX(549), t + (h - ch) * set.rvol_off / 127, RFX(556) - RFX(549), ch, RGB(10, 10, 10));
+        cv_rect(RFX(441), RFY(182), RFX(529) - RFX(441), RFY(205) - RFY(182), RGB(12, 12, 12));
+        for (i = 0; i < 7u; i++)             /* (the tabs, x 451 to 518 at 9.6 apart: each a pixel apart on screen) */
+            cv_rect(RFX(451) + (int32_t)i * (RFX(518) - RFX(451) + 1) / 7, RFY(183), (RFX(518) - RFX(451) + 1) / 7 - 1,
+                    RFY(201) - RFY(183), dn >> i & 1u ? P_CYAN : RGB(231, 230, 213));
+        tag(RFX(485), RFY(193), EN_PRESET);
         tag_note("Turn: along the toggles");
     }
 }
@@ -8302,7 +8366,7 @@ static void zoom_rmi(uint32_t k)             /* (its box: the toggles on the fro
         zoom_dive(PG_RVIEW, PG_RSEL, k, 0, (int16_t)clamp(x, 52, 188), RV_Y + RV_H / 2, fm_log2f(240.0f / 104.0f));
         return;
     }
-    zoom_dive(PG_RHOME, PG_RSEL, k, 0, (int16_t)RFX(538), (int16_t)RFY(225), fm_log2f(240.0f / (float)(RFX(640) - RFX(436))));
+    zoom_dive(PG_RHOME, PG_RSEL, k, 0, (int16_t)RFX(485), (int16_t)RFY(193), fm_log2f(240.0f / (float)(RFX(580) - RFX(390))));
 }
 /* SPACE ECHO's pages: the RE-201's front panel as Tone Tweakers' photo of it has it (photo 1, at 800 px wide: SP_* are
  * its pixels, tools-free: measured off a grid), drawn at each page's scale: HOME the whole case on the keys, INPUT the
