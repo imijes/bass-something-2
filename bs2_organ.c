@@ -727,6 +727,21 @@ static void oh_keys(int32_t z, int32_t x0)   /* over each set its preset key, A#
                     o_sounds(i) ? ((i >> 1) == ui.olower ? P_CYAN : P_SILK) : grey(70));
     }
 }
+/* the end cheeks, walnut, rows y0..y1-1 (tools/b3_face.py, b3-front-closeup's left: its round's lit face, then the
+ * wood in shade; the right its mirror): 8 px beside the tabs and the manual (the tabs on them, as the B-3's), 4 beside
+ * the drawbars (clear of the first) */
+static void oh_cheeks(int32_t y0, int32_t y1, int narrow)
+{
+    static const uint8_t CH[8][3] = {{173, 135, 123}, {169, 128, 117}, {168, 127, 112}, {165, 120, 105},
+                                     {157, 116, 104}, {113, 81, 70}, {58, 25, 15}, {51, 19, 11}};
+    static const uint8_t N4[4] = {0, 2, 4, 6};   /* (narrow: the profile's every other) */
+    int32_t i;
+    for (i = 0; i < (narrow ? 4 : 8); i++) {
+        const uint8_t *c = CH[narrow ? N4[i] : i];
+        oh_rect(i, y0, 1, y1 - y0, RGB(c[0], c[1], c[2]));
+        oh_rect(239 - i, y0, 1, y1 - y0, RGB(c[0], c[1], c[2]));
+    }
+}
 static void oh_face(int dim0, int dim1, const uint8_t *keys)   /* the console at oz: the manual played's set sounding,
                                                   * its bars dim0..dim1-1 dimmed, keys their encoders (up close); the
                                                   * sets not sounding dimmed */
@@ -736,10 +751,15 @@ static void oh_face(int dim0, int dim1, const uint8_t *keys)   /* the console at
     static const uint8_t AT[11] = {0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 14};
     int32_t i, b;
     if (oz < 3) {                            /* (the cheeks up close: their row alone) */
-    oh_rect(0, OH_RAIL - 4, 240, 3, RGB(120, 57, 34));   /* the rack's ledge, walnut */
-    oh_rect(0, OH_RAIL - 1, 240, 1, RGB(90, 31, 13));
-    oh_rect(0, OH_RAIL, 240, OH_ROLL - OH_RAIL, RGB(39, 36, 33));   /* the rail, the tips' slot */
+    oh_rect(0, OH_RAIL - 4, 240, 1, RGB(119, 57, 34));   /* the music rack's lip, walnut (tools/b3_face.py, the
+                                              * close-up's: lit along its round, in shade under) */
+    oh_rect(0, OH_RAIL - 3, 240, 1, RGB(156, 93, 67));
+    oh_rect(0, OH_RAIL - 2, 240, 1, RGB(106, 41, 20));
+    oh_rect(0, OH_RAIL - 1, 240, 1, RGB(78, 30, 17));
+    oh_rect(0, OH_RAIL, 240, OH_ROLL - OH_RAIL, RGB(34, 29, 26));   /* the rail, the tips' slot (the preset
+                                              * keys' row's black) */
     oh_rect(0, OH_RAIL, 240, 2, RGB(12, 10, 8));
+    oh_cheeks(OH_RAIL - 4, OH_CHEEK - 2, 1);
     for (i = 0; i < 4; i++) {
         const int ed = (uint32_t)i >> 1 == ui.olower && o_sounds((uint32_t)i);   /* (the set the pages edit) */
         for (b = 0; b < 9; b++)
@@ -747,7 +767,10 @@ static void oh_face(int dim0, int dim1, const uint8_t *keys)   /* the console at
                    FT[b], ed && keys ? keys[b] : NE);
     }
     }
-    oh_rect(0, OH_CHEEK - 2, 240, OH_ROLL - OH_CHEEK + 2, RGB(16, 14, 12));   /* the cheeks' row, the name board */
+    oh_rect(0, OH_CHEEK - 2, 240, OH_ROLL - OH_CHEEK + 2, RGB(25, 21, 17));   /* the cheeks' row, the name board: the
+                                              * key slip's black (tools/b3_face.py) */
+    if (oz < 3)
+        oh_cheeks(OH_CHEEK - 2, TALL_H, 0);
     if (oz > 1) {                            /* (up close: its black flecked, as the photo's) */
         uint32_t n, h = 0x9E3779B9u;
         const int32_t y0 = OZY(OH_CHEEK - 2), hh = (OH_ROLL - OH_CHEEK + 2) * oz;
@@ -756,7 +779,7 @@ static void oh_face(int dim0, int dim1, const uint8_t *keys)   /* the console at
             h = h * 1664525u + 1013904223u;
             x = OZX(0) + (int32_t)((h >> 8) % (uint32_t)(240 * oz)), y = y0 + (int32_t)((h >> 20) % (uint32_t)hh);
             if (x >= 0 && x < 240)
-                cv_pset(x, y, n & 1u ? RGB(52, 48, 44) : RGB(34, 31, 28));
+                cv_pset(x, y, n & 1u ? RGB(58, 52, 46) : RGB(40, 35, 30));
         }
     }
     {                                        /* the vibrato's knob, from above (b3-top): a black square plate, its
