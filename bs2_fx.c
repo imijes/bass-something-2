@@ -280,6 +280,8 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
                 for (k = 0; k < NMX; k++)
                     gl[k] += dl[k], gr[k] += dr[k];
         }
+        l = mx_clip(&p->bus, l, 0), r = mx_clip(&p->bus, r, 1);   /* the mix into its rails (the Bestie's: every
+                                              * channel's level there, a hot one pushing the rest down) */
         if (fbk > 0.0f) {
             float tb;
             bias += dbias, tb = mx_sat(bias);

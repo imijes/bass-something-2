@@ -16,11 +16,52 @@ wait 1100
 expect modesw 0
 wait 1100
 expect page 59
-# MIX MODS' PAN (SEL's third view: MIX CHANNELS' VOLUME, SPACE, then it): the bass hard left, the right side silent
+# the bass's LEVEL (HOME's K1, the Bestie's): noon unity; +20 dB a note out hot, into the mix's overdrive; back to noon;
+# -12 dB at 32 (square law under noon)
+expect mix_pkr >-1
+midi 90 30 7F
+wait 300
+expect mix_pkr <500
+midi 80 30 00
+wait 600
+spin K1 63
+wait 30
+said BASS LEVEL +20.0 DB
+expect mix_pkr >-1
+midi 90 30 7F
+wait 300
+expect mix_pkr >800
+midi 80 30 00
+wait 600
+spin K1 -63
+wait 30
+said BASS LEVEL 0.0 DB
+spin K1 -32
+wait 30
+said BASS LEVEL -12.0 DB
+spin K1 32
+wait 3000
+expect page 59
+# HOME's dives: SELECT (MASTER REVERB) and the FM-1's own volume knob (MASTER VOLUME) in on MIX MASTER, and back
+spin SELECT -5
+wait 600
+expect page 63
+spin SELECT 5
+wait 3500
+expect page 59
+master 3000
+wait 600
+expect page 63
+wait 3500
+expect page 59
+master 4095
+wait 3500
+expect page 59
+# MIX MODS' PAN (SEL's third view: MIX CHANNELS' LEVEL, SPACE, then it): the bass hard left, the right side silent
 tap SEL
 wait 30
 expect page 61
-said MIX CHANNEL VOLUME
+said MIX CHANNEL LEVEL
 tap SEL
 wait 30
 said MIX SPACE SENDS
@@ -84,21 +125,6 @@ key 14 down 100
 wait 30
 key 14 up
 said DRUMS SOLO OFF
-# DRIVE (SEL's next view): the bass's preamp at full, a note out louder (a small signal half the boost up)
-tap SEL
-wait 30
-said MIX DRIVE MODS
-spin K1 127
-wait 30
-said BASS DRIVE 127
-expect mix_pkr >-1
-midi 90 30 7F
-wait 300
-expect mix_pkr >100
-midi 80 30 00
-wait 600
-spin K1 -127
-wait 30
 # FEEDBACK (BUS's K1, SEL's next view): low, nothing of its own; near full, it rings by itself with nothing playing;
 # off, silent again
 tap SEL
@@ -155,18 +181,23 @@ expect mix_pkr >20
 master 4095
 spin K1 -127
 wait 300
-# SEL round again: MIX CHANNELS' VOLUME, then SPACE, K1 the bass's send into the Space Echo; ALGO MASTER REVERB, the
-# echo's return (its own volume)
+# SEL on: MIX MASTER (the right side up close), then round again
+tap SEL
+wait 30
+expect page 63
+said MIX MASTER
+# MIX CHANNELS' VOLUME, then SPACE, K1 the bass's send into the Space Echo; SELECT MASTER REVERB,
+# the echo's return (its own volume)
 tap SEL
 wait 30
 expect page 61
-said MIX CHANNEL VOLUME
+said MIX CHANNEL LEVEL
 tap SEL
 wait 30
 said MIX SPACE SENDS
 spin K1 20
 wait 30
 said BASS SPACE SEND
-spin ALGO -20
+spin SELECT -20
 wait 30
 said MASTER REVERB

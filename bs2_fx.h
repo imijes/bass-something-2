@@ -109,7 +109,8 @@ typedef struct {
 } mx_drv_t;
 typedef struct {
     float g[NMX][2], dg[NMX][2];             /* the strips' gains at the block's start, left and right; their step a sample */
-    mx_drv_t dv[NMX], od;                    /* the strips' drives, the output's */
+    mx_drv_t dv[NMX], od, bus;               /* the strips' drives, the output's; the mix's own (the Bestie's: its sum
+                                              * into its rails) */
     float fbk, fch, fcl;                     /* FEEDBACK: its gain (0: off), its band's two one-poles' steps */
     float ceil;                              /* the limiter's ceiling */
     float mv0, mv1;                          /* MASTER's gain at the block's start and end (last of all) */

@@ -281,3 +281,7 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-01 | fc78374+ | MIX HOME: the 850 drawn from the photo's measurements, on the keys as the other HOMEs | 509,540 | +2,072 | 72,024 | 61,816 | +0 | 36,488 | 310,656 |
 | 2026-12-01 | fc78374+ | MIX HOME: 4 channels + MIX CHANNELS/MIX MODS close-ups, echo sends as REVERB, MASTER REVERB the echo | 512,292 | +2,752 | 69,272 | 61,816 | +0 | 36,488 | 310,656 |
 | 2026-12-01 | fc78374+ | MIX: SEL cycles views (Volume, Space, Pan, Drive, Bus), SPACE tape, no ECHO mods | 512,148 | -144 | 69,416 | 61,816 | +0 | 36,488 | 310,656 |
+| 2026-12-01 | 5e7929c+ | Bestie step 1: channel LEVEL off..+20 dB (noon unity) into one shared mix overdrive; strip drives retired | 512,188 | +40 | 69,376 | 61,816 | +0 | 36,488 | 310,668 |
+| 2026-12-01 | 5e7929c+ | Bestie bus knee 0.3 FS (audible drive); MIX redraws culled and throttled (missed taps) | 512,316 | +128 | 69,248 | 61,816 | +0 | 36,488 | 310,668 |
+| 2026-12-02 | 5e7929c+ | MIX MASTER close-up (photo 2C: VU print, rockers, MASTER SPACE tape); SELECT = echo return; SELECT/volume dives | 514,620 | +2,304 | 66,944 | 61,816 | +0 | 36,488 | 310,668 |
+| 2026-12-02 | 5e7929c+ | Pop-ups after Knob Zoom at 1x; turning value+hint on the keys strip; two-line hints; MIX master dive fix, ALGO ignored | 515,772 | +1,152 | 65,792 | 61,864 | +48 | 36,440 | 310,668 |
