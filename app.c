@@ -10404,13 +10404,31 @@ static void h_digit_c(int32_t x, int32_t y, char c, uint16_t col)   /* a digit, 
 static void h_digit(int32_t x, int32_t y, char c) { h_digit_c(x, y, c, RGB(252, 78, 112)); }   /* the display's */
 /* the case's rounded ends: the face going on round them, the light on the shoulder, dark where it turns away (steps of
  * 8: no tint on the 565 panel) */
-static void bs_ends(void)
+/* the case as tools/bs_face.py measured bs2.webp (the panel's layout flat, the case not): the face's black; each end
+ * cheek (rounded over: a dark rim, the streak where it turns to the light, its joint with the face where the bars
+ * start: the margin's 8 px, its shade per pixel from the edge in); the top corners' 9.5 px radius; and, as the photo's
+ * white ground outlines it, a lit pixel round its silhouette (the screen's black otherwise swallows it) */
+#define BS_FACE grey(28)
+static void bs_case(void)
 {
-    static const uint8_t E[4] = {8, 24, 40, 32};   /* from the outside in; then the face's 24 */
-    int32_t i;
-    for (i = 0; i < 4; i++) {
-        cv_rect(i, HOME_Y, 1, pan_h - HOME_Y, grey(E[i]));
-        cv_rect(239 - i, HOME_Y, 1, pan_h - HOME_Y, grey(E[i]));
+    static const uint8_t CHEEK[HOME_L] = {53, 64, 133, 56, 42, 40, 40, 40};
+    int32_t y, i;
+    for (y = HOME_Y; y < pan_h; y++) {
+        const float d = (float)(y - HOME_Y) + 0.5f, r = 9.5f;
+        const int32_t in = d < r ? (int32_t)(r - fm_sqrtf(r * r - (r - d) * (r - d)) + 0.5f) : 0;
+        cv_rect(in, y, 240 - 2 * in, 1, BS_FACE);
+        for (i = in; i < HOME_L; i++) {
+            cv_rect(i, y, 1, 1, grey(CHEEK[i]));
+            cv_rect(239 - i, y, 1, 1, grey(CHEEK[i]));
+        }
+        if (y == HOME_Y)                     /* (the top's rim, lit) */
+            cv_rect(in, y, 240 - 2 * in, 1, grey(100));
+        else {
+            const int32_t pin = d - 1.0f < r ? (int32_t)(r - fm_sqrtf(r * r - (r - d + 1.0f) * (r - d + 1.0f)) + 0.5f) : 0;
+            const int32_t a = pin < in ? pin : in, w = (pin > in ? pin : in) - a + 1;   /* (the corner's edge: the pixels it steps over) */
+            cv_rect(a, y, w, 1, grey(100));
+            cv_rect(240 - a - w, y, w, 1, grey(100));
+        }
     }
 }
 static void home_draw(void)
@@ -10441,17 +10459,16 @@ static void home_draw(void)
     scope_paint();                           /* (what plays and its tempo: the footer's) */
     /* the panel: its face, round its ends, the blue bars (their gaps, the lines down from them), the
      * keys' strip */
-    cv_rect(0, HOME_Y, 240, pan_h - HOME_Y, grey(24));
-    bs_ends();
+    bs_case();
     h_rect(63, 33, 1230, 15, P_BAR);
     h_rect(63, 190, 1230, 3, P_BAR);
     for (i = 0; i < 3; i++) {
-        h_rect(TOP_GAP[i], 33, 3, 15, grey(20));
+        h_rect(TOP_GAP[i], 33, 3, 15, BS_FACE);
         h_rect(TOP_GAP[i] - 3, 48, 3, 142, P_BAR);
     }
     h_rect(63, 321, 1230, 15, P_BAR);
     for (i = 0; i < 4; i++) {
-        h_rect(MID_GAP[i], 321, 3, 15, grey(20));
+        h_rect(MID_GAP[i], 321, 3, 15, BS_FACE);
         h_rect(MID_GAP[i] - 3, 193, 3, 128, P_BAR);
     }
     h_rect(690, 51, 45, 15, P_BAR);          /* Sub Osc's */
@@ -10460,7 +10477,7 @@ static void home_draw(void)
                                               * above) */
     h_rect(1287, 343, 3, 12, P_BAR);
     for (i = 0; i < 7; i++)
-        h_rect(KT_GAP[i], 343, 3, 3, grey(24));
+        h_rect(KT_GAP[i], 343, 3, 3, BS_FACE);
     h_rect(70, 146, 110, 14, P_SILK);        /* the maker's name and the model's (print too small to read) */
     h_rect(70, 168, 105, 10, P_CYAN);
     /* the MASTER: Volume, the display, the Org. Value LEDs, Save and the Patch buttons */

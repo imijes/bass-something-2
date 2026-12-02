@@ -289,3 +289,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-02 | b134c1d+ | MIX: right cheek the left's mirror, no K tags on MIX MASTER; splash: the inspirations scroll in | 516,420 | +352 | 65,144 | 61,864 | +0 | 36,440 | 310,668 |
 | 2026-12-02 | 49c519d+ | RMI HOME: the piano off FRONT2 (tools/rmi_face.py), raised, the legs' tops under it | 517,652 | +1,232 | 63,912 | 61,864 | +0 | 36,440 | 310,668 |
 | 2026-12-02 | c9ef81d+ | ECHO HOME: the RE-201 off photo 1, measured (tools/se_face.py): the whole case (its lid from above, its tolex, feet), the knobs' places, caps low in their skirts | 518,228 | +576 | 63,336 | 61,864 | +0 | 36,440 | 310,668 |
+| 2026-12-02 | 774b260+ | bass HOME: the case off bs2.webp (tools/bs_face.py): its end cheeks' shading, rounded top corners, a lit outline | 518,456 | +228 | 63,108 | 61,864 | +0 | 36,440 | 310,668 |
