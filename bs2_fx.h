@@ -82,7 +82,7 @@ extern fx_t fx;
 extern volatile uint32_t fx_woke;            /* an instrument woke the bus in this block (the first core's: fx_wake) */
 
 /* The bus a block late: the render's second half (the first core, after the job is back) keeps the block's sends here;
- * the next block's job (fx_job: the second core's, beside the bass and the drums) makes their returns into the ring,
+ * the next block's job (fx_job: the first core's, beside the organ on the second) makes their returns into the ring,
  * which that block's second half takes. 5.8 ms more before the echo and the room, unheard on either. Neither core
  * touches a side while the other has it: the sends written after a job, read by the next; the ring the same */
 #define FX_RET (2u * APP_BLOCK)              /* the returns' ring (a block's, as the device renders: room for a host's) */
@@ -124,7 +124,7 @@ void mx_fb_clear(void);                      /* FEEDBACK's loop emptied (off) */
 
 void fx_init(void);
 void fx_room_set(float rt, float damp, float in_k, float wet);   /* DRUM ROOM's */
-void fx_job(void);                           /* the second core's (through PLAT_FAR: RAM code) */
+void fx_job(void);                           /* the first core's, beside the organ (through PLAT_FAR: RAM code) */
 float fx_next(float x, float s, float g, float *echo);   /* a sample of the returns (fx_job's; the host's tests) */
 int fx_awake(void);                          /* the room still sounding (the main loop's) */
 

@@ -1729,9 +1729,9 @@ static inline int16_t usb_s16(float s)       /* a sample, the master's scale, as
 {
     return (int16_t)fm_clampf(s * (1.0f / 256.0f), -32768.0f, 32767.0f);
 }
-/* the second core's job: the organ's block, then the FX bus's returns for the last block's sends (fx_job); the RMI's
- * block on the first, beside it (rmi_job: the lighter on average, and its peaks under the first's own time, not
- * waited for) */
+/* the second core's job: the organ's block; the RMI's block and the FX bus's returns for the last block's sends
+ * (rmi_job, fx_job) on the first, beside it (the organ the heaviest: the FX bus with it on the second, the first
+ * waited a third of its block) */
 static volatile uint32_t c2_ticks;           /* how long it took (plat_ticks24's): the second core's load */
 #if BS2_B3
 static float b3_mid[APP_BLOCK] PLAT_POOL, b3_side[APP_BLOCK] PLAT_POOL;   /* the organ's block: its middle, its
@@ -1744,13 +1744,9 @@ static void c2_job(uint32_t n)
 #if BS2_B3
     b3_on = PLAT_FAR(b3_job)(b3_mid, b3_side, n);   /* (in RAM: through a far pointer) */
 #endif
-#if PROF_TIMING
-    prof_c2[1] = plat_ticks24();
-#endif
-    PLAT_FAR(fx_job)();                      /* (in RAM: through a far pointer) */
     c2_ticks = plat_ticks24() - t0;
 #if PROF_TIMING
-    prof_c2[2] = (plat_ticks24() - prof_c2[1]) & 0xFFFFFFu, prof_c2[1] = (prof_c2[1] - t0) & 0xFFFFFFu;
+    prof_c2[1] = c2_ticks & 0xFFFFFFu;
 #endif
 }
 /* the overload's guard: the second core's job past OVL_HI of a block, or the first core's render so far (its
@@ -1952,6 +1948,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     PLAT_FAR(rmi_job)(n);                    /* (the RMI's block, beside the second core's; in RAM) */
 #if PROF_TIMING
     prof_c2[0] = (plat_ticks24() - t_rmi) & 0xFFFFFFu;
+    const uint32_t t_fx = plat_ticks24();
+#endif
+    PLAT_FAR(fx_job)();                      /* (the FX bus's: the last block's sends, beside the organ; in RAM) */
+#if PROF_TIMING
+    prof_c2[2] = (plat_ticks24() - t_fx) & 0xFFFFFFu;
 #endif
     g0 = gain_now;
     dq_block();
@@ -4746,6 +4747,8 @@ static void seq_keep(int now)                /* the main loop's (input); NOW: at
  * saved, SAVE's) GLO_KEEP_MS after the last change once the FM-1 is quiet, one flash write for a run of turns;
  * through power-off without SAVE, and without SAVE's writing the sound over its slot */
 #define GLO_KEEP_MS 2000u
+#define GLO_TAIL_MS 10000u                   /* (or so long after, nothing played: a tail that rings on, the Space Echo's
+                                              * runaway, the organ's, even muted on MIX, holds it off no longer) */
 static void glo_keep(void)                   /* the main loop's (input) */
 {
     static settings_t pend PLAT_POOL;        /* the settings as last seen differing from the kept */
@@ -4764,7 +4767,7 @@ static void glo_keep(void)                   /* the main loop's (input) */
         pend_at = ms_stamp();
         return;
     }
-    if (plat_ms() - pend_at < GLO_KEEP_MS || !hushed)
+    if (plat_ms() - pend_at < GLO_KEEP_MS || (!hushed && (played() || plat_ms() - pend_at < GLO_TAIL_MS)))
         return;
     pend_at = 0;
     if (store_save(OBJ_SETTINGS, &rec, sizeof rec) == 0)
