@@ -186,6 +186,11 @@ tap SEL
 wait 30
 expect page 63
 said MIX MASTER
+# K1-K4 nothing here (only SELECT and the FM-1's knob): the bass's level as it was
+expect mix_lvl0 64
+spin K1 20
+wait 30
+expect mix_lvl0 64
 # MIX CHANNELS' VOLUME, then SPACE, K1 the bass's send into the Space Echo; SELECT MASTER REVERB,
 # the echo's return (its own volume)
 tap SEL

@@ -285,3 +285,5 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-01 | 5e7929c+ | Bestie bus knee 0.3 FS (audible drive); MIX redraws culled and throttled (missed taps) | 512,316 | +128 | 69,248 | 61,816 | +0 | 36,488 | 310,668 |
 | 2026-12-02 | 5e7929c+ | MIX MASTER close-up (photo 2C: VU print, rockers, MASTER SPACE tape); SELECT = echo return; SELECT/volume dives | 514,620 | +2,304 | 66,944 | 61,816 | +0 | 36,488 | 310,668 |
 | 2026-12-02 | 5e7929c+ | Pop-ups after Knob Zoom at 1x; turning value+hint on the keys strip; two-line hints; MIX master dive fix, ALGO ignored | 515,772 | +1,152 | 65,792 | 61,864 | +48 | 36,440 | 310,668 |
+| 2026-12-02 | b134c1d+ | MIX: K1-K4 nothing on MIX MASTER; the 850's cheeks measured (tools/ac_face.py) | 516,068 | +296 | 65,496 | 61,864 | +0 | 36,440 | 310,668 |
+| 2026-12-02 | b134c1d+ | MIX: right cheek the left's mirror, no K tags on MIX MASTER; splash: the inspirations scroll in | 516,420 | +352 | 65,144 | 61,864 | +0 | 36,440 | 310,668 |

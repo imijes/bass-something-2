@@ -6822,6 +6822,8 @@ static void input(void)
         }
         if (ui.mix && MIX_PAGE(ui.page) && enc_logical(k) == EN_ALGO)
             continue;                        /* (MIX's ALGO: nothing; its slot the FM-1's volume knob's, mx_master_watch) */
+        if (ui.page == PG_MMAS && enc_logical(k) >= EN_K1 && enc_logical(k) <= EN_K4)
+            continue;                        /* (MIX MASTER: K1-K4 nothing, no pop-up; only SELECT and the FM-1's knob) */
         if (home_knob(k)) {
             home_knob_turn(k, e);
             continue;
@@ -8597,7 +8599,7 @@ static void mx_ceil_text(char *t)            /* -0.3 DB */
 static uint8_t *mx_ref(uint32_t k)           /* what K1-K4 set here: 0 VOLUME's (mx_level's), or nothing */
 {
     const uint32_t r = k - EN_K1;
-    if (k < EN_K1 || k > EN_K4)
+    if (k < EN_K1 || k > EN_K4 || ui.page == PG_MMAS)
         return 0;
     if (ui.page != PG_MMOD)
         return ui.page == PG_MCH && ui.mview == MC_REV ? (r < 3u ? &set.se_send[r] : &set.se_send_b3) : &set.mix_lvl[r];
@@ -8715,7 +8717,7 @@ static const char *mix_hint(uint32_t k)       /* its knobs' hints, by the page a
         return "Master Reverb: the Space Echo's return";
     if (k == EN_ALGO)
         return "Master Volume: the FM-1's own knob";
-    if (k < EN_K1 || k > EN_K4)
+    if (k < EN_K1 || k > EN_K4 || ui.page == PG_MMAS)
         return 0;
     return ui.page == PG_MMOD ? HM[ui.mmod][k - EN_K1] : HC[ui.page == PG_MCH ? ui.mview : MC_VOL][k - EN_K1];
 }
@@ -8755,7 +8757,7 @@ static uint32_t mix_lights(void)             /* its keys lit: a strip's mute key
 static void mx_view(uint32_t g)              /* the page's camera on the photo */
 {
     if (g == PG_MHOME)
-        sp_k = 312, sp_x0 = 120, sp_y0 = 412, sp_oy = TALL_H;
+        sp_k = 284, sp_x0 = 70, sp_y0 = 412, sp_oy = TALL_H;   /* (the whole unit: its cheeks' feet, the left handle) */
     else if (g == PG_MMAS)                   /* (the master's, its rule to the end cap: photo 2C up close) */
         sp_k = 922, sp_x0 = 650, sp_y0 = 158, sp_oy = 0;
     else
@@ -8840,12 +8842,47 @@ static void ac_alu(int32_t y0, int32_t y1)   /* a brushed strip, photo rows y0..
     const int32_t t = SPY(y0), b = SPY(y1);
     int32_t y, i;
     for (y = t; y < b; y++)
-        cv_rect(SPX(135), y, SPX(893) - SPX(135), 1, grey(186 - (y - t) * 30 / (b - t + 1) - ((y * 5 + 1) % 3 ? 0 : 10)));
-    cv_rect(SPX(135), b - 1, SPX(893) - SPX(135), 1, grey(80));
+        cv_rect(SPX(90), y, SPX(915) - SPX(90), 1, grey(186 - (y - t) * 30 / (b - t + 1) - ((y * 5 + 1) % 3 ? 0 : 10)));
+    cv_rect(SPX(90), b - 1, SPX(915) - SPX(90), 1, grey(80));
     for (i = 0; i < 3; i++) {
         disc(SPX(SCR[i]), (t + b) / 2, SPR(3) > 0 ? SPR(3) : 0, grey(110));
         if (SPR(3) > 1)
             cv_rect(SPX(SCR[i]) - SPR(3), (t + b) / 2, 2 * SPR(3) + 1, 1, grey(60));
+    }
+}
+/* the 850's body as photo 1 has it, row by row from the lid's back edge to the feet: its cream side cheeks seen from a
+ * little above, each in three faces (the top, back along the lid; the slope, along the faceplate; the front, upright
+ * by the 850 strip), their outer and inner edges measured off the photo (tools/ac_face.py) at its knees; outside them the page's ground */
+static const int16_t AC_KY[4] = {110, 151, 345, 400},   /* (tools/ac_face.py's, photo 1) */
+                     AC_SIDE[2][4] = {{159, 107, 79, 79}, {177, 131, 96, 96}};   /* (the left's: the right its mirror on
+                                              * the screen, pixel for pixel, about the outer edges' middle, x 503.5) */
+static void ac_cheeks(void)
+{
+    static const uint16_t FACE[3] = {RGB(234, 230, 214), AC_CREAM, RGB(208, 203, 184)};   /* (top lit, slope, front) */
+    const int32_t t = SPY(AC_KY[0]), b = SPY(AC_KY[3]);
+    const int32_t m = (int32_t)(2.0f * (503.5f - (float)sp_x0) * (float)sp_k / 1024.0f + 999.5f) - 1000;   /* (x m - x
+                                              * the mirror of x) */
+    int32_t y, e[4], i;
+    for (y = t; y < b; y++) {
+        const float py = (float)(y - sp_oy) * 1024.0f / (float)sp_k + (float)sp_y0;
+        const uint32_t sg = py < (float)AC_KY[1] ? 0u : py < (float)AC_KY[2] ? 1u : 2u;
+        const float f = (py - (float)AC_KY[sg]) / (float)(AC_KY[sg + 1u] - AC_KY[sg]);
+        if (y < -cv_oy || y >= -cv_oy + pan_h / 2)
+            continue;                        /* (this half's rows only) */
+        for (i = 0; i < 2; i++)
+            e[i] = SPX((int32_t)((float)AC_SIDE[i][sg] + f * (float)(AC_SIDE[i][sg + 1u] - AC_SIDE[i][sg]) + 0.5f));
+        e[2] = m - e[1] + 1, e[3] = m - e[0];   /* (the right's first and last pixel) */
+        cv_rect(e[0] - 64, y, 64, 1, P_BG);
+        cv_rect(e[3] + 1, y, 64, 1, P_BG);
+        cv_rect(e[0], y, e[1] - e[0], 1, FACE[sg]);
+        cv_rect(e[2], y, e[3] - e[2] + 1, 1, FACE[sg]);
+        cv_pset(e[1] - 1, y, RGB(156, 150, 132));   /* (their inner edges' shade, the face set in) */
+        cv_pset(e[2], y, RGB(156, 150, 132));
+        if (py >= 212.0f && py < 265.0f)     /* off the cheeks' outer edges, black: the left handle's stub, the right's
+                                              * two knobs (the photo's) */
+            cv_rect(e[0] - SPR(20), y, SPR(20), 1, py < 213.0f ? RGB(70, 60, 56) : RGB(30, 24, 22));
+        if ((py >= 160.0f && py < 180.0f) || (py >= 367.0f && py < 389.0f))
+            cv_rect(e[3] + 1, y, SPR(10), 1, RGB(24, 24, 24));
     }
 }
 static void mix_draw(void)
@@ -8883,18 +8920,16 @@ static void mix_draw(void)
     }
     mx_view(ui.page);
     if (home) {                              /* the lid's tolex, the tolex under, the feet */
-        cv_rect(SPX(140), SPY(113), SPX(888) - SPX(140), SPY(150) - SPY(113), RGB(34, 34, 34));
-        cv_rect(SPX(140), SPY(113), SPX(888) - SPX(140), 1, RGB(58, 58, 58));
-        cv_rect(SPX(100), SPY(380), SPX(925) - SPX(100), SPY(399) - SPY(380), RGB(26, 26, 26));
+        cv_rect(SPX(120), SPY(110), SPX(900) - SPX(120), SPY(150) - SPY(110), RGB(34, 34, 34));
+        cv_rect(SPX(120), SPY(110), SPX(900) - SPX(120), 1, RGB(58, 58, 58));
+        cv_rect(SPX(90), SPY(380), SPX(915) - SPX(90), SPY(399) - SPY(380), RGB(26, 26, 26));
         cv_rect(SPX(118), SPY(399), SPX(138) - SPX(118), SPY(412) - SPY(399), RGB(12, 12, 12));
         cv_rect(SPX(864), SPY(399), SPX(884) - SPX(864), SPY(412) - SPY(399), RGB(12, 12, 12));
     }
-    cv_rect(SPX(80), SPY(126), SPX(135) - SPX(80), SPY(398) - SPY(126), AC_CREAM);   /* the end caps */
-    cv_rect(SPX(893), SPY(126), SPX(940) - SPX(893), SPY(398) - SPY(126), AC_CREAM);
-    cv_rect(SPX(133), SPY(126), SPR(3) > 0 ? SPR(3) : 1, SPY(398) - SPY(126), RGB(170, 164, 146));
     ac_alu(150, 166);
-    cv_rect(SPX(135), SPY(166), SPX(893) - SPX(135), SPY(345) - SPY(166), RGB(20, 20, 20));   /* the face */
+    cv_rect(SPX(100), SPY(166), SPX(915) - SPX(100), SPY(345) - SPY(166), RGB(20, 20, 20));   /* the face */
     ac_alu(345, 380);
+    ac_cheeks();                             /* (over the strips' and face's ends: their edges the cheeks') */
     if (home) {
         cv_text(SPX(138), SPY(345) - 1, &FONT_T, "850", RGB(14, 14, 14));
         cv_text(SPX(872) - text_w(&FONT_T, "MIX SOMETHING"), SPY(345) - 1, &FONT_T, "MIX SOMETHING", RGB(14, 14, 14));
@@ -8944,7 +8979,8 @@ static void mix_draw(void)
             cv_text(SPX(NX[bk]) - text_w(&FONT_B, t) / 2, SPY(RY[r]) - 8, &FONT_B, t,
                     !bk && solo >> r & 1u ? P_CYAN : bk || on ? P_SILK : grey(100));
         if (!bk) {
-            const int cs = ui.page != PG_MMOD;   /* (the channels' K1-K4 here: HOME's their VOLUME) */
+            const int cs = ui.page != PG_MMOD && ui.page != PG_MMAS;   /* (the channels' K1-K4 here: HOME's their
+                                              * VOLUME; MIX MASTER's none) */
             ac_knob(KX[0][0], RY[r], kp, set.mix_lvl[r], cs && (home || ui.mview == MC_VOL) ? kr : NE, 0);
             ac_knob(KX[0][1], RY[r], kp, 64, NE, 1);   /* (TREBLE, BASS: flat, not wired yet) */
             ac_knob(KX[0][2], RY[r], kp, 64, NE, 1);
@@ -11837,6 +11873,12 @@ static int32_t app_sys_w(int face, const char *s) { return text_w(app_sys_face(f
 static void app_sys_text(int32_t x, int32_t y, int face, const char *s, uint16_t c) { cv_text(x, y, app_sys_face(face), s, c); }
 #endif
 #define SPLASH_SUB "Inspired by the Bass Station 2"
+/* the splash's lines under the name: SPLASH_SUB's first, as the platform's splash has it; the rest in turn as the
+ * block scrolls up a line at a time (splash_text), each come in where the first began: the instruments' and the
+ * units' inspirations */
+static const char *const SPLASH_LINES[] = {SPLASH_SUB, "Inspired by the Drumtraks 400", "Inspired by the RMI Electra-Piano 368X",
+                                           "Inspired by the Space Echo RE-201", "Inspired by the Acoustic 850"};
+#define N_SPLASH_LINES (sizeof SPLASH_LINES / sizeof SPLASH_LINES[0])
 /* the splash's ground: pure black, not the panel's matte black. The LCD keeps a faint shadow of the keys after long
  * hours of them (image retention), and a dark grey shows it; black hides it */
 #define S_BG RGB(0, 0, 0)
@@ -11916,7 +11958,50 @@ static void rsplash_draw(void)
 /* after the platform's start: the splash a while longer, a scope under the name whose wave morphs as the panel's OSC
  * WAVE steps (sine, triangle, saw, then a square whose width sweeps). Always SPLASH_SCOPE_MS, on the FM-1 and in the
  * emulator alike: the morph run in however long the splash had been up (as little as 0.4 s) blurred the waves */
-#define SPLASH_SCOPE_MS 2400u
+#define SPLASH_HOLD_MS 700u                   /* the name and the first line, still, as the platform's splash */
+#define SPLASH_STEP_MS 600u                   /* a line's scroll (SPLASH_MOVE_MS of it moving) and its hold */
+#define SPLASH_MOVE_MS 320u
+#define SPLASH_SCOPE_MS (SPLASH_HOLD_MS + (N_SPLASH_LINES - 1u) * SPLASH_STEP_MS + 700u)   /* the last line, held */
+#define SPLASH_PITCH ((int32_t)FONT_XS.h + 6)   /* a line's height, its gap under */
+/* the splash's text at ms in: the name at 92 and its lines under, the block up by a line's pitch each SPLASH_STEP_MS
+ * (eased), a line shown once it has come up to where the first began; each line's strip redrawn only as it moves */
+static void splash_text(uint32_t ms)
+{
+    static int32_t last = -1;
+    const int32_t y1 = 100 + (int32_t)APP_BIG_FONT.h;   /* (the first line's row: app_splash's) */
+    int32_t up = 0, i, y, bottom;
+    if (ms >= SPLASH_HOLD_MS) {
+        const uint32_t n = (ms - SPLASH_HOLD_MS) / SPLASH_STEP_MS, f = (ms - SPLASH_HOLD_MS) % SPLASH_STEP_MS;
+        if (n >= N_SPLASH_LINES - 1u)
+            up = (int32_t)(N_SPLASH_LINES - 1u) * SPLASH_PITCH;
+        else {
+            float a = f >= SPLASH_MOVE_MS ? 1.0f : (float)f / (float)SPLASH_MOVE_MS;
+            a = a * a * (3.0f - 2.0f * a);
+            up = (int32_t)n * SPLASH_PITCH + (int32_t)(a * (float)SPLASH_PITCH + 0.5f);
+        }
+    }
+    if (up == last)
+        return;
+    last = up;
+    cv_begin(240, y1 - 92, S_BG);            /* the name, its gap under */
+    cv_text((240 - text_w(&APP_BIG_FONT, APP_NAME)) / 2, 0, &APP_BIG_FONT, APP_NAME, P_CYAN);
+    cv_blit(0, 92 - up);
+    bottom = y1 - up;
+    for (i = 0; i < (int32_t)N_SPLASH_LINES; i++) {
+        y = y1 + i * SPLASH_PITCH - up;
+        cv_begin(240, (uint32_t)SPLASH_PITCH, S_BG);
+        if (y <= y1)                         /* (come up to the first's row: shown) */
+            cv_text((240 - text_w(&FONT_XS, SPLASH_LINES[i])) / 2, 0, &FONT_XS, SPLASH_LINES[i], P_LABEL);
+        if (y >= y1 + SPLASH_PITCH)
+            break;
+        cv_blit(0, y);
+        bottom = y + SPLASH_PITCH;
+    }
+    if (bottom < y1 + SPLASH_PITCH) {        /* (under the last: the rows it left) */
+        cv_begin(240, (uint32_t)(y1 + SPLASH_PITCH - bottom), S_BG);
+        cv_blit(0, bottom);
+    }
+}
 static void boot_scope(float u)              /* the scope at u, 0..1 of the way through */
 {
     static const uint8_t W[] = { WAVE_SINE, WAVE_TRI, WAVE_SAW, WAVE_PULSE };
@@ -11940,6 +12025,7 @@ void app_boot(void)
         return;
     while ((t = (plat_ticks24() - t0) / (1000u * PLAT_TICKS_PER_US)) < SPLASH_SCOPE_MS) {
         uint32_t f = plat_ticks24();
+        splash_text(t);
         boot_scope((float)t / (float)SPLASH_SCOPE_MS);
         while (plat_ticks24() - f < 16667u * PLAT_TICKS_PER_US)   /* ~60 frames/s, as the emulator's */
             ;
@@ -11975,6 +12061,7 @@ void app_frame(void)
 #ifdef PLAT_WEB
     if (web_splash_at) {                     /* the splash, then the panel */
         if (now - web_splash_at < SPLASH_SCOPE_MS) {
+            splash_text(now - web_splash_at);
             boot_scope((float)(now - web_splash_at) / (float)SPLASH_SCOPE_MS);
             return;
         }
@@ -12543,6 +12630,13 @@ int app_expect(const char *what, int *got)
         *got = (int32_t)(lim_min * 1000.0f + 0.5f), lim_min = 1.0f;
     else if (!strcmp(what, "mix_pan0"))
         *got = set.mix_pan[0];
+    else if (!strcmp(what, "splash_w")) {   /* (the splash's widest line under the name, in pixels: under 236 to fit) */
+        uint32_t i;
+        *got = 0;
+        for (i = 0; i < N_SPLASH_LINES; i++)
+            *got = text_w(&FONT_XS, SPLASH_LINES[i]) > *got ? text_w(&FONT_XS, SPLASH_LINES[i]) : *got;
+    } else if (!strcmp(what, "mix_lvl0"))
+        *got = set.mix_lvl[0];
     else if (!strcmp(what, "mix_mute"))
         *got = set.mix_mute;
     else if (!strcmp(what, "mix_solo"))
