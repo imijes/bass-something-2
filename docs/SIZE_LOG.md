@@ -276,3 +276,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-11-30 | 0b95fa5+ | echo sends PRE/POST (ECHO SENDS page, PRE lamps); room sends obey MIX mute/solo | 538,232 | +1,028 | 43,332 | 82,616 | +32 | 15,688 | 320,252 |
 | 2026-11-30 | 715fcb7+ | strip drives off the gain path, clip inline; sends and room constant when still | 539,172 | +940 | 42,392 | 82,616 | +0 | 15,688 | 320,256 |
 | 2026-12-01 | 35bad3d+ | organ percussion: its wheels alone while it falls; CPU BOOST (GLOBAL AUDIO) | 539,768 | +596 | 41,796 | 82,680 | +64 | 15,624 | 320,256 |
+| 2026-12-01 | 17c3570+ | Bluetooth audio out (A2DP) removed; Bluetooth MIDI and PROX kept; FX bus on core 0; organ harmonics regathered | 506,428 | -33,340 | 75,136 | 61,816 | -20,864 | 36,488 | 310,656 |

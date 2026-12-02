@@ -1281,7 +1281,7 @@ up the sound for a moment. In silence nothing is heard and it isn't counted; whi
 ![GLO CONNECT: how Bluetooth and USB stand (a keyboard connected), then the USB Host, Bluetooth and AT Out switches](img/screen-glo-connect.png "GLO, again: CONNECT")
 ![GLO CLOCK: the tempo 120 on the display and what the clock is doing, then the Tempo knob, the Send Clk switch and the Sync knob](img/screen-glo-clock.png "GLO, again: CLOCK")
 ![GLO KEYS: what each does, then the Velocity and Knobs knobs, the Local switch and the Route knob](img/screen-glo-keys.png "GLO, again: KEYS")
-![GLO AUDIO: the Bluetooth audio's state, the device ALGO has picked and what SEL does, then the Speaker switch and the Tune knob](img/screen-glo-audio.png "GLO, again: AUDIO")
+![GLO AUDIO: what each control does, then the CPU Boost switch, the Speaker switch and the Tune knob](img/screen-glo-audio.png "GLO, again: AUDIO")
 ![GLO DISPLAY: what the pop-ups are, then the Knob Zoom switch, the Hints switch and the Pop-ups knob](img/screen-glo-disp.png "GLO, again: DISPLAY")
 ![GLO DUMP: P01 on the display, then the All 128 button (FX) and the Sound button (SEL)](img/screen-glo-dump.png "GLO, again: DUMP (the last)")
 
@@ -1298,8 +1298,7 @@ Holding GLO for a second opens the RND pages, for the RND Synth: see RND Synth.
 | CLOCK | K1 TEMPO | The tempo, the same setting as ARP's K1, kept with the patch. While MIDI clock is followed, the knob shows the clock's tempo and turning it changes nothing. |
 | CLOCK | K3 SEND CLK (SEND MIDI CLOCK) | ON (the default): MIDI clock goes out at the tempo, and PLAY sends start and stop. Not while following MIDI clock. |
 | CLOCK | K4 SYNC (CLOCK SYNC) | What the arp and the sequencer follow. AUTO (the default): MIDI clock while it comes in, else the tempo. INT: the tempo only. EXT: MIDI clock only (without it they wait). While following, a MIDI start begins again from the first step. |
-| AUDIO | ALGO | Bluetooth audio: picks a device, the remembered ones first (the last one used at the top), then the ones a search found. With none listed, it searches (below). |
-| AUDIO | SEL | Bluetooth audio: connects the device ALGO picked, or hangs up while connected. With none listed, it searches. |
+| AUDIO | K2 CPU BOOST | OFF (the default) or ON: the processor at 396 MHz instead of 360, for more room on busy songs. It takes effect at the next start: until then the switch reads RESTART. |
 | AUDIO | K3 SPEAKER | The FM-1's speaker, which only ever plays with nothing in the headphone jack. FLAT (the default): as it is. BASS+: the bass the small speaker cannot play, heard through its harmonics. OFF: the speaker silent. Headphones and USB audio stay as they are whatever this is set to: stereo, and with none of BASS+. |
 | AUDIO | K4 TUNE | The master tune, −50 to +50 cents (0 is the default). |
 | KEYS | K1 VELOCITY | The keys' velocity curve: SOFT (louder for a light touch), NORMAL (the default), HARD, or OFF (every key at velocity 100). |
@@ -1418,8 +1417,7 @@ of the screen lights while connected, and the GLO button pulses slowly while any
 computer, a phone or a device).
 
 Bluetooth MIDI has one link at a time: a computer or phone connected to the FM-1, or a device the FM-1 connected to
-(below), not both. While one is connected, the other can't connect: disconnect it first. Bluetooth headphones or a
-speaker (Bluetooth audio, below) can be connected beside either.
+(below), not both. While one is connected, the other can't connect: disconnect it first.
 
 To switch Bluetooth off, press GLO twice for GLOBAL CONNECT and turn K3 (BLUETOOTH) to OFF: the FM-1 stops advertising and
 drops any connection. Turn it back to ON to switch it on again. It is kept for the next start.
@@ -1429,33 +1427,11 @@ advertising mode, then press GLO twice for GLOBAL CONNECT and press REC: the scr
 pick the device by its name, and press REC again to connect. DEV at the bottom lights while it's connected, GLOBAL
 CONNECT's Bluetooth line says Connected and its name, and the bottom line shows the last message it sent. Press REC once more (on GLOBAL CONNECT) to disconnect.
 
-### Bluetooth audio: headphones and speakers
-
-The FM-1 can play its sound through Bluetooth headphones or a Bluetooth speaker. Everything it plays goes there: the
-bass, the drums, the piano and the Space Echo, at MASTER's volume. While it streams, the FM-1's own speaker and headphone
-jack go quiet; USB audio to a computer carries on.
-
-1. Put the headphones or speaker in pairing mode.
-2. Press GLO five times for GLOBAL AUDIO, then press SEL or turn ALGO: the screen says BT AUDIO SEARCHING. The search takes about 10 seconds.
-3. Turn ALGO to pick the device by its name (Found), then press SEL to connect. The first time, it pairs.
-4. The BT audio line goes from Connecting through Setting up to Streaming, and the sound moves to the device.
-
-Press SEL again to hang up: the sound comes back to the FM-1. The FM-1 remembers the last four devices it played to.
-They come first when you turn ALGO (Known), the last one used at the top, so the next time it's SEL alone: no search,
-and the device doesn't need to be in pairing mode, only switched on. Bluetooth audio doesn't connect by itself at
-power-on; press SEL on GLOBAL AUDIO. To find a new device, turn ALGO past the last one listed (New search) and press SEL. To forget a remembered device, turn ALGO on past New search to Forget and its name, then press SEL twice (within 3 seconds).
-
-As with any Bluetooth headphones, the sound arrives a moment late (a fraction of a second), so play the keys through the FM-1's
-own speaker or wired headphones when timing matters. The lines on GLOBAL AUDIO show where it stands: BT audio (Off,
-Searching, Found, None found, Connecting, Linked, Setting up, Streaming, Refused, Failed), the device ALGO has picked,
-and what SEL will do (connect, hang up or search).
-
 ### PROX: distance as a knob
 
 PROX turns one knob by how far a Bluetooth MIDI controller or phone is from the FM-1: touching it is the knob's
 lowest, arm's length its highest, a sweep between them the knob turning. It reads the strength of the Bluetooth link's
-signal, so anything connected works: a device the FM-1 joined (REC, above) first, else a computer or phone, else
-Bluetooth headphones or a speaker (Bluetooth audio, above), so it can follow headphones on your head. It follows
+signal, so anything connected works: a device the FM-1 joined (REC, above) first, else a computer or phone. It follows
 the controller or phone, not a hand: something passing between them barely moves it, and a shake only blurs it.
 
 On GLOBAL CONNECT (GLO twice), turn PRESET (PROX) to pick the knob, or OFF. It can turn the knobs the motion
@@ -1558,12 +1534,6 @@ receive and as its MIDI output to send.
 Disconnect the other one first: REC on GLOBAL CONNECT drops a device; disconnect the computer or phone from its own
 Bluetooth settings.
 
-**No sound from the FM-1's speaker or headphone jack:** Bluetooth audio is streaming to a device (GLOBAL AUDIO's BT
-audio line says Streaming). Press SEL on GLOBAL AUDIO to hang up.
-
-**Bluetooth headphones aren't found:** put them in pairing mode before the search, and search again (SEL or ALGO on
-GLOBAL AUDIO, with none listed). Headphones connected to a phone often don't answer: disconnect them from it first.
-
 **USB HOST stays at Looking and never finds the device:** the FM-1 gives no USB power in host mode, and a device
 that sees no power never answers, even one running on its own batteries. Connect it through a powered USB hub (the FM-1
 into the hub's upstream port with an OTG adapter or a C-to-A cable) or a powered OTG adapter, then unplug and replug the
@@ -1598,8 +1568,8 @@ Bass Something 2 is by **John Brown** ([@imijes](https://github.com/imijes)), un
 - **Leo Kuroshita** ([@kurogedelic](https://github.com/kurogedelic), [Hügelton Instruments](https://hugelton.com)):
   Felucca, the firmware fm1-base grew from, and felucca-bsp, which it runs on. Used under MPL-2.0 with his permission.
 - **keremimo** ([@keremimo](https://github.com/keremimo)): MIDI clock and transport sync in felucca-bsp.
-- **Henri David** (Optimist): the Bluetooth stack this firmware runs, from the Bluetooth MIDI to the Bluetooth audio
-  (pairing, the audio link and its SBC encoder), written from the Bluetooth specifications. Used under MPL-2.0 (it
+- **Henri David** (Optimist): the Bluetooth stack this firmware runs, its Bluetooth MIDI and
+  pairing, written from the Bluetooth specifications. Used under MPL-2.0 (it
   is offered under GPL-3.0 or MPL-2.0).
 - **Chris Farrell** ([@seajaysec](https://github.com/seajaysec)): from fm-static, the web installer's finding of an
   FM-1 under any port name, and its package and update checks. Used under MPL-2.0 with his permission.
