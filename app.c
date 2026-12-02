@@ -8382,8 +8382,9 @@ static int32_t sp_k, sp_x0, sp_y0, sp_oy;    /* the page's scale (1024ths), the 
 #define SE_VU_REF (0.35f * SE_SAT * 0.64f)     /* 0 VU: a tone's level where the tape starts to squeeze (its mean, as a VU's) */
 static void se_view(uint32_t g)              /* the page's camera on the photo */
 {
-    if (g == PG_SHOME)                       /* the case's front (x 88..716), its foot on the keys */
-        sp_k = 391, sp_x0 = 88, sp_y0 = 404, sp_oy = TALL_H;
+    if (g == PG_SHOME)                       /* the whole case, its lid seen from above to its feet (on the keys), its
+                                              * axis (x 400) the screen's middle */
+        sp_k = 333, sp_x0 = 30, sp_y0 = 424, sp_oy = TALL_H;
     else                                     /* the panel's left or right, the aluminium strip to the jacks */
         sp_k = 859, sp_x0 = g == PG_SIN ? 118 : 402, sp_y0 = 186, sp_oy = 0;
 }
@@ -8405,8 +8406,8 @@ static void se_lbl(int32_t cx, int32_t y, const char *s, uint16_t c)
                 cv_pset(x + i % 3, y + i / 3, c);
     }
 }
-/* a knob as the RE-201's: its scale's 11 ticks (0..10, 7 to 5 o'clock), a ribbed chrome skirt, a white cap, its line at
- * angle a; lit (its line cyan) as encoder k turns (NE: none) */
+/* a knob as the RE-201's: its scale's 11 ticks (0..10, 7 to 5 o'clock), a ribbed chrome skirt (centre cx, cy), a white cap
+ * low in it, its line at angle a; lit (its line cyan) as encoder k turns (NE: none) */
 static void se_knob(int32_t cx, int32_t cy, int32_t r, float a, uint32_t k, int ticks)
 {
     int32_t i, x, y, x1, y1;
@@ -8420,9 +8421,14 @@ static void se_knob(int32_t cx, int32_t cy, int32_t r, float a, uint32_t k, int 
         pt_at(cx, cy, r - 1, a + (float)i * (FM_PI / 12.0f), &x, &y);
         cv_pset(x, y, grey(80));
     }
-    shade_disc(cx, cy, r * 62 / 100, 222, 50);
-    pt_at(cx, cy, r * 62 / 100, a, &x, &y);
-    pt_at(cx, cy, r * 18 / 100, a, &x1, &y1);
+    {                                        /* the cap: 0.66 of the skirt, seen from above sitting 0.36 r low in it
+                                              * (tools/se_face.py's knob, photo 1) */
+        const int32_t cr = r * 66 / 100;
+        cy += r * 36 / 100;
+        shade_disc(cx, cy, cr, 222, 50);
+        pt_at(cx, cy, cr, a, &x, &y);
+        pt_at(cx, cy, cr * 27 / 100, a, &x1, &y1);
+    }
     cv_line(x1, y1, x, y, k < NE && knob_lit(k) ? P_CYAN : RGB(24, 24, 24));
     if (r > 10)
         cv_line(x1 + 1, y1, x + 1, y, k < NE && knob_lit(k) ? P_CYAN : RGB(24, 24, 24));
@@ -8464,9 +8470,50 @@ static void se_vu(void)
 }
 static void se_jack(int32_t x, uint16_t ring)   /* a jack on the strip at photo x: its nut, its ring's colour */
 {
-    disc(SPX(x), SPY(361), SPR(9), ring);
-    disc(SPX(x), SPY(361), SPR(7), grey(170));
-    disc(SPX(x), SPY(361), SPR(4), RGB(10, 10, 10));
+    disc(SPX(x), SPY(364), SPR(9), ring);
+    disc(SPX(x), SPY(364), SPR(7), grey(170));
+    disc(SPX(x), SPY(364), SPR(4), RGB(10, 10, 10));
+}
+/* the case (HOME's), as tools/se_face.py measured photo 1: the lid seen from above (lit, its sides going back to its
+ * back edge), the front's tolex (its outline made even: the left's and the right's mirror averaged; the right drawn as
+ * the left's mirror about x 400, a pixel for a pixel), its shade on each face, its underside and feet; the tolex's
+ * grain a speck here and there */
+static void se_case(void)
+{
+    static const int16_t KY[16] = {166, 171, 177, 185, 195, 206, 222, 239, 251, 285, 306, 342, 365, 390, 399, 405},
+                         KX[16] = {100, 92, 88, 84, 83, 89, 90, 92, 96, 99, 102, 105, 108, 111, 114, 119};
+    static const int16_t UY[5] = {408, 410, 417, 422, 424}, UX[5] = {127, 146, 142, 143, 161};
+    const int32_t m = (int32_t)(2.0f * (400.0f - (float)sp_x0) * (float)sp_k / 1024.0f + 999.5f) - 1000;
+    int32_t y;
+    for (y = SPY(110); y < TALL_H; y++) {
+        const float py = (float)(y - sp_oy) * 1024.0f / (float)sp_k + (float)sp_y0;
+        float l;
+        uint16_t c;
+        int32_t xl, xr, i, x;
+        if (py < 166.0f) {                   /* the lid: its sides from (184, 114) to (103, 163); its back's corner */
+            l = py < 114.0f ? 193.0f - (py - 110.0f) * 2.25f : 184.0f - (py - 114.0f) * (81.0f / 49.0f);
+            c = py >= 163.0f ? RGB(120, 119, 121) : RGB(170, 169, 170);
+        } else if (py < 405.0f) {
+            for (i = 0; i < 15 && py >= (float)KY[i + 1]; i++)
+                ;
+            l = i < 15 ? (float)KX[i] + (py - (float)KY[i]) * (float)(KX[i + 1] - KX[i]) / (float)(KY[i + 1] - KY[i])
+                       : (float)KX[15];
+            c = py < 192.0f ? RGB(77, 78, 82) : py < 372.0f ? RGB(67, 68, 71) : RGB(88, 89, 91);
+        } else {                             /* its foot's round corner, the underside and the feet */
+            for (i = 0; i < 4 && py >= (float)UY[i + 1]; i++)
+                ;
+            l = py < 408.0f ? 119.0f + (py - 405.0f) * (8.0f / 3.0f)
+                            : (float)UX[i] + (py - (float)UY[i]) * (float)(UX[i + 1] - UX[i]) / (float)(UY[i + 1] - UY[i]);
+            c = py < 410.0f ? RGB(88, 89, 91) : RGB(52, 50, 52);
+        }
+        xl = SPX((int32_t)(l + 0.5f)), xr = m - xl;
+        cv_rect(xl, y, xr - xl + 1, 1, c);
+        for (x = xl + 1; x < xr; x += 3) {   /* (the grain: a hash of the place, steady frame to frame) */
+            const uint32_t h = ((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u) * 2654435761u >> 27;
+            if (h < 5u)
+                cv_pset(x + (int32_t)(h & 1u), y, h < 2u ? grey(c == RGB(170, 169, 170) ? 140 : 46) : grey(c == RGB(170, 169, 170) ? 192 : 96));
+        }
+    }
 }
 /* the front panel: (whole) the case round it; the strip, the black, the green panels, the knobs (as set), the jacks */
 static void se_front(int whole)
@@ -8474,20 +8521,17 @@ static void se_front(int whole)
     static const int16_t BOX[6][2] = {{139, 197}, {202, 255}, {260, 366}, {376, 425}, {480, 566}, {575, 650}};
     const int big = sp_k > 600;
     int32_t y, i;
-    if (whole) {                             /* the tolex: the case's front, its top's edge behind */
-        cv_rect(SPX(96), SPY(168), SPX(708) - SPX(96), SPY(182) - SPY(168), RGB(46, 46, 46));
-        cv_rect(SPX(90), SPY(180), SPX(714) - SPX(90), SPY(402) - SPY(180), RGB(30, 30, 30));
-        cv_rect(SPX(92), SPY(182), SPX(712) - SPX(92), 1, RGB(64, 64, 64));
-    }
-    for (y = SPY(190); y < SPY(220); y++)    /* the brushed aluminium strip, the name */
-        cv_rect(SPX(122), y, SPX(678) - SPX(122), 1, grey(y & 1 ? 198 : 186));
+    if (whole)
+        se_case();
+    for (y = SPY(192); y < SPY(219); y++)    /* the brushed aluminium strip, the name */
+        cv_rect(SPX(128), y, SPX(673) - SPX(128), 1, grey(y & 1 ? 208 : 196));
     if (big) {
         y = cv_text(SPX(150), SPY(197), &FONT_B, "SPACE SOMETHING", RGB(18, 18, 18));
         cv_text(y + 6, SPY(199), &FONT_XS, "201", RGB(18, 18, 18));
     } else
         se_lbl(SPX(150) + 43, SPY(203) - 2, "SPACE SOMETHING 201", RGB(18, 18, 18));
-    cv_rect(SPX(122), SPY(221), SPX(678) - SPX(122), SPY(224) - SPY(221) > 0 ? SPY(224) - SPY(221) : 1, grey(172));
-    cv_rect(SPX(122), SPY(224), SPX(678) - SPX(122), SPY(343) - SPY(224), SE_BLACK);
+    cv_rect(SPX(128), SPY(219), SPX(673) - SPX(128), SPY(224) - SPY(219) > 0 ? SPY(224) - SPY(219) : 1, grey(172));
+    cv_rect(SPX(128), SPY(224), SPX(673) - SPX(128), SPY(348) - SPY(224), SE_BLACK);
     cv_rect(SPX(195), SPY(282), 1, SPY(343) - SPY(282), grey(84));   /* the volumes' dividers */
     cv_rect(SPX(252), SPY(282), 1, SPY(343) - SPY(282), grey(84));
     cv_rect(SPX(309), SPY(231), SPX(401) - SPX(309), SPY(342) - SPY(231), SE_GREEN);   /* MODE SELECTOR's panel */
@@ -8498,46 +8542,46 @@ static void se_front(int whole)
     if (big) {                               /* the print */
         se_lbl(SPX(158), SPY(256), "PEAK", P_SILK);
         se_lbl(SPX(158), SPY(263), "LEVEL", P_SILK);
-        se_lbl(SPX(165), SPY(287), "MIC", P_SILK), se_lbl(SPX(165), SPY(294), "VOLUME", P_SILK);
-        se_lbl(SPX(224), SPY(287), "MIC", P_SILK), se_lbl(SPX(224), SPY(294), "VOLUME", P_SILK);
-        se_lbl(SPX(282), SPY(287), "INSTRUMENT", P_SILK), se_lbl(SPX(282), SPY(294), "VOLUME", P_SILK);
+        se_lbl(SPX(162), SPY(287), "MIC", P_SILK), se_lbl(SPX(162), SPY(294), "VOLUME", P_SILK);
+        se_lbl(SPX(221), SPY(287), "MIC", P_SILK), se_lbl(SPX(221), SPY(294), "VOLUME", P_SILK);
+        se_lbl(SPX(281), SPY(287), "INSTRUMENT", P_SILK), se_lbl(SPX(281), SPY(294), "VOLUME", P_SILK);
         se_lbl(SPX(355), SPY(236), "MODE SELECTOR", P_SILK);
-        se_lbl(SPX(356), SPY(329), "REVERB", P_SILK), se_lbl(SPX(356), SPY(336), "ONLY", P_SILK);
-        se_lbl(SPX(437), SPY(238), "BASS", P_SILK), se_lbl(SPX(490), SPY(238), "TREBLE", P_SILK);
-        se_lbl(SPX(548), SPY(238), "REVERB VOLUME", P_SILK);
-        se_lbl(SPX(437), SPY(290), "REPEAT RATE", P_SILK), se_lbl(SPX(489), SPY(290), "INTENSITY", P_SILK);
-        se_lbl(SPX(546), SPY(290), "ECHO VOLUME", P_SILK), se_lbl(SPX(639), SPY(290), "POWER", P_SILK);
+        se_lbl(SPX(355), SPY(329), "REVERB", P_SILK), se_lbl(SPX(355), SPY(336), "ONLY", P_SILK);
+        se_lbl(SPX(440), SPY(238), "BASS", P_SILK), se_lbl(SPX(493), SPY(238), "TREBLE", P_SILK);
+        se_lbl(SPX(554), SPY(238), "REVERB VOLUME", P_SILK);
+        se_lbl(SPX(438), SPY(290), "REPEAT RATE", P_SILK), se_lbl(SPX(490), SPY(290), "INTENSITY", P_SILK);
+        se_lbl(SPX(549), SPY(290), "ECHO VOLUME", P_SILK), se_lbl(SPX(639), SPY(290), "POWER", P_SILK);
         se_lbl(SPX(629), SPY(303), "ON", P_SILK), se_lbl(SPX(629), SPY(330), "OFF", P_SILK);
         for (i = 0; i < 11; i++) {           /* MODE SELECTOR's ring: 1..4 REPEAT, 5..11 REVERB ECHO */
             int32_t x, yy;
-            pt_at(SPX(356), SPY(291), SPR(35), (float)(7 + i) * (FM_PI / 6.0f), &x, &yy);
+            pt_at(SPX(355), SPY(290), SPR(35), (float)(7 + i) * (FM_PI / 6.0f), &x, &yy);
             se_lbl(x, yy - 3, SE_MODE_NAME[i], (uint32_t)i == set.se_mode ? P_CYAN : P_SILK);
         }
     }
-    se_knob(SPX(165), SPY(322), SPR(17), se_ang(0), NE, big);   /* MIC VOLUME, both: down (nothing on them) */
-    se_knob(SPX(224), SPY(322), SPR(17), se_ang(0), NE, big);
-    se_knob(SPX(282), SPY(322), SPR(17), se_ang(set.se_input), ui.page == PG_SIN ? EN_ALGO : NE, big);
-    se_knob(SPX(356), SPY(291), SPR(22), se_mode_ang(), ui.page == PG_SIN || ui.page == PG_SHOME ? EN_PRESET : NE, 0);
-    se_knob(SPX(437), SPY(267), SPR(17), se_ang(set.se_bass), ui.page == PG_SECHO ? EN_SELECT : NE, big);
-    se_knob(SPX(490), SPY(267), SPR(17), se_ang(set.se_treb), ui.page == PG_SECHO ? EN_ALGO : NE, big);
-    se_knob(SPX(548), SPY(267), SPR(17), se_ang(set.se_rev), ui.page == PG_SECHO || ui.page == PG_SHOME ? EN_K4 : NE, big);
-    se_knob(SPX(437), SPY(320), SPR(17), se_ang(set.se_rate), ui.page == PG_SECHO || ui.page == PG_SHOME ? EN_K1 : NE, big);
-    se_knob(SPX(489), SPY(320), SPR(17), se_ang(set.se_int), ui.page == PG_SECHO || ui.page == PG_SHOME ? EN_K2 : NE, big);
-    se_knob(SPX(546), SPY(320), SPR(17), se_ang(set.se_echo), ui.page == PG_SECHO || ui.page == PG_SHOME ? EN_K3 : NE, big);
-    disc(SPX(595), SPY(320), SPR(6), RGB(70, 20, 50));   /* the power lamp, lit; POWER, up */
-    disc(SPX(595), SPY(320), SPR(4), RGB(250, 80, 190));
+    se_knob(SPX(162), SPY(322), SPR(17), se_ang(0), NE, big);   /* MIC VOLUME, both: down (nothing on them) */
+    se_knob(SPX(221), SPY(323), SPR(17), se_ang(0), NE, big);
+    se_knob(SPX(281), SPY(323), SPR(17), se_ang(set.se_input), ui.page == PG_SIN ? EN_ALGO : NE, big);
+    se_knob(SPX(355), SPY(290), SPR(22), se_mode_ang(), ui.page == PG_SIN || ui.page == PG_SHOME ? EN_PRESET : NE, 0);
+    se_knob(SPX(440), SPY(269), SPR(17), se_ang(set.se_bass), ui.page == PG_SECHO ? EN_SELECT : NE, big);
+    se_knob(SPX(493), SPY(269), SPR(17), se_ang(set.se_treb), ui.page == PG_SECHO ? EN_ALGO : NE, big);
+    se_knob(SPX(554), SPY(269), SPR(17), se_ang(set.se_rev), ui.page == PG_SECHO || ui.page == PG_SHOME ? EN_K4 : NE, big);
+    se_knob(SPX(438), SPY(323), SPR(17), se_ang(set.se_rate), ui.page == PG_SECHO || ui.page == PG_SHOME ? EN_K1 : NE, big);
+    se_knob(SPX(490), SPY(323), SPR(17), se_ang(set.se_int), ui.page == PG_SECHO || ui.page == PG_SHOME ? EN_K2 : NE, big);
+    se_knob(SPX(549), SPY(323), SPR(17), se_ang(set.se_echo), ui.page == PG_SECHO || ui.page == PG_SHOME ? EN_K3 : NE, big);
+    disc(SPX(596), SPY(322), SPR(6), RGB(70, 20, 50));   /* the power lamp, lit; POWER, up */
+    disc(SPX(596), SPY(322), SPR(4), RGB(250, 80, 190));
     cv_rect(SPX(633), SPY(310), SPX(645) - SPX(633), SPY(330) - SPY(310), grey(70));
     disc(SPX(639), SPY(320), SPR(4), grey(200));
     cv_rect(SPX(638), SPY(306), SPR(3) > 0 ? SPR(3) : 1, SPY(320) - SPY(306), grey(220));
-    cv_rect(SPX(122), SPY(343), SPX(678) - SPX(122), SPY(374) - SPY(343), SE_ALU);   /* the jack strip */
+    cv_rect(SPX(140), SPY(348), SPX(667) - SPX(140), SPY(372) - SPY(348), SE_ALU);   /* the jack strip */
     for (i = 0; i < 6; i++) {                /* its boxes (their print left off: nothing there plays) */
-        cv_rect(SPX(BOX[i][0]), SPY(346), SPX(BOX[i][1]) - SPX(BOX[i][0]), 1, grey(70));
-        cv_rect(SPX(BOX[i][0]), SPY(371), SPX(BOX[i][1]) - SPX(BOX[i][0]), 1, grey(70));
-        cv_rect(SPX(BOX[i][0]), SPY(346), 1, SPY(371) - SPY(346), grey(70));
-        cv_rect(SPX(BOX[i][1]), SPY(346), 1, SPY(371) - SPY(346), grey(70));
+        cv_rect(SPX(BOX[i][0]), SPY(350), SPX(BOX[i][1]) - SPX(BOX[i][0]), 1, grey(70));
+        cv_rect(SPX(BOX[i][0]), SPY(370), SPX(BOX[i][1]) - SPX(BOX[i][0]), 1, grey(70));
+        cv_rect(SPX(BOX[i][0]), SPY(350), 1, SPY(370) - SPY(350), grey(70));
+        cv_rect(SPX(BOX[i][1]), SPY(350), 1, SPY(370) - SPY(350), grey(70));
     }
-    se_jack(168, grey(120)), se_jack(228, grey(120)), se_jack(282, grey(120));
-    se_jack(400, RGB(40, 140, 80)), se_jack(540, RGB(190, 40, 40)), se_jack(591, grey(120));
+    se_jack(169, grey(120)), se_jack(227, grey(120)), se_jack(284, grey(120));
+    se_jack(400, RGB(40, 140, 80)), se_jack(543, RGB(190, 40, 40)), se_jack(593, grey(120));
     cv_rect(SPX(336), SPY(352), SPX(346) - SPX(336), SPY(370) - SPY(352), grey(120));   /* ECHO/NORMAL, H M L */
     cv_rect(SPX(338), SPY(354), SPX(344) - SPX(338), SPY(361) - SPY(354), grey(230));
     cv_rect(SPX(494), SPY(355), SPX(507) - SPX(494), SPY(368) - SPY(355), RGB(20, 20, 20));
@@ -9205,9 +9249,9 @@ static void shome_draw(void)
     tag(232 - text_w(&FONT_T, t) / 2, 52, EN_SELECT);
     se_view(PG_SHOME);
     se_front(1);
-    tag(SPX(437), SPY(320), EN_K1), tag(SPX(489), SPY(320), EN_K2), tag(SPX(546), SPY(320), EN_K3);
-    tag(SPX(548), SPY(267), EN_K4);
-    tag(SPX(282), SPY(322), EN_ALGO);        /* (INSTRUMENT VOLUME: INPUT's, its dive) */
+    tag(SPX(438), SPY(323), EN_K1), tag(SPX(490), SPY(323), EN_K2), tag(SPX(549), SPY(323), EN_K3);
+    tag(SPX(554), SPY(269), EN_K4);
+    tag(SPX(281), SPY(323), EN_ALGO);        /* (INSTRUMENT VOLUME: INPUT's, its dive) */
 }
 /* ECHO INPUT and ECHO PANEL: the panel's halves up close */
 static void se_close_draw(void)
@@ -9216,10 +9260,10 @@ static void se_close_draw(void)
     se_view(ui.page);
     se_front(0);
     if (ui.page == PG_SIN)
-        tag(SPX(282), SPY(322), EN_ALGO), tag(SPX(356), SPY(291), EN_PRESET);
+        tag(SPX(281), SPY(323), EN_ALGO), tag(SPX(355), SPY(290), EN_PRESET);
     else {
-        tag(SPX(437), SPY(267), EN_PRESET), tag(SPX(490), SPY(267), EN_ALGO), tag(SPX(548), SPY(267), EN_K4);
-        tag(SPX(437), SPY(320), EN_K1), tag(SPX(489), SPY(320), EN_K2), tag(SPX(546), SPY(320), EN_K3);
+        tag(SPX(440), SPY(269), EN_PRESET), tag(SPX(493), SPY(269), EN_ALGO), tag(SPX(554), SPY(269), EN_K4);
+        tag(SPX(438), SPY(323), EN_K1), tag(SPX(490), SPY(323), EN_K2), tag(SPX(549), SPY(323), EN_K3);
     }
     {                                        /* its own volume (SELECT), over the case's top right */
         char t[16] = "VOLUME ";
