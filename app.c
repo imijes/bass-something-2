@@ -10635,7 +10635,7 @@ static void sect_open(uint32_t g, uint32_t k)
  * thin white frames sharing their walls, red LEDs and displays, black keys, the keypad's grey). Places are a photo's
  * pixels measured (tools/dt_face.py), its frames across 151..1348 onto HOME's 224 columns (HOME_L's margin, as the
  * BS2's panel: 0.187 px each). Its name and its two displays over it; an instrument's key lit as it plays (dt_lit) */
-#define DT_FACE_G 32                         /* the plate's grey */
+#define DT_FACE_G 36                         /* the plate's grey (tools/dt_case.py) */
 #define DT_FACE grey(DT_FACE_G)
 #define DT_LINE_G 232                        /* its frames (4.5 of the photo's pixels: nearly a whole pixel) */
 #define DT_THIN grey(160)                    /* its thin lines (3 of them) */
@@ -10792,22 +10792,27 @@ static void dt_display(int32_t x, int32_t y, const char *t)   /* the 400's displ
  * apart down each column, at random but the same every draw (rfx_hash); edge its lit column, shadow its dark one by
  * the plate */
 static uint32_t rfx_hash(uint32_t a, uint32_t b);
+/* a walnut end cheek, as tools/dt_case.py measured the faceplate photo's (its 30 columns in 6: rounded, dark at its
+ * outside, brightest past its middle, dim at the panel; the left's and the right's mirror averaged), its grain streaks
+ * (6 of shade either way, 14 px long), the black gap between it and the panel. x its left column, edge its outer */
 static void dt_cheek(int32_t x, int32_t y0, int32_t edge, int32_t shadow)
 {
-    static const uint16_t W[4] = {RGB(168, 96, 48), RGB(152, 80, 40), RGB(184, 112, 56), RGB(128, 64, 32)};
-    const int32_t h = pan_h - y0;
+    static const uint8_t P[6][3] = {{107, 77, 53}, {132, 84, 42}, {139, 86, 41}, {145, 90, 44}, {136, 84, 40}, {119, 80, 46}};
+    const int32_t h = pan_h - y0, out = edge == x ? 1 : -1;   /* (from its outer column in) */
     int32_t i, y;
+    (void)shadow;
     for (i = 0; i < 6; i++) {
-        cv_rect(x + i, y0, 1, h, W[0]);
-        for (y = -4; y < (int32_t)pan_h; y += 8) {   /* (by the panel's rows: the same grain whatever y0) */
-            const uint32_t r = rfx_hash((uint32_t)(x + i), (uint32_t)(y + 8) / 8u);
-            const int32_t at = y + (int32_t)(r % 6u), n = 3 + (int32_t)(r >> 4 & 7u) % 6;
-            if (at >= y0)                    /* (none above the plate) */
-                cv_rect(x + i, at, 1, at + n > (int32_t)pan_h ? (int32_t)pan_h - at : n, W[1u + (r >> 8) % 3u]);
+        const int32_t cx = edge + out * i;
+        cv_rect(cx, y0, 1, h, RGB(P[i][0], P[i][1], P[i][2]));
+        for (y = -7; y < (int32_t)pan_h; y += 14) {   /* (by the panel's rows: the same grain whatever y0) */
+            const uint32_t r = rfx_hash((uint32_t)i, (uint32_t)(y + 14) / 14u + (uint32_t)(out > 0 ? 0 : 977));
+            const int32_t at = y + (int32_t)(r % 7u), n = 7 + (int32_t)(r >> 4 & 15u) % 14, d = (r >> 8 & 1u) ? 6 : -6;
+            if (at >= y0 && (r >> 9 & 3u))   /* (most rows a streak; none above the plate) */
+                cv_rect(cx, at, 1, at + n > (int32_t)pan_h ? (int32_t)pan_h - at : n,
+                        RGB(P[i][0] + d, P[i][1] + d * 2 / 3, P[i][2] + d / 2));
         }
     }
-    cv_rect(edge, y0, 1, h, RGB(200, 128, 72));
-    cv_rect(shadow, y0, 1, h, RGB(80, 40, 16));
+    cv_rect(edge + out * 6, y0, 1, h, RGB(9, 5, 5));   /* (the gap to the panel) */
 }
 /* the print, too small to read here: a white line for each word (the photo's x0, x1, its middle's y) */
 static void dt_print(void)
@@ -10963,6 +10968,16 @@ static void dt_head(int right)               /* (right: its right cheek too) */
 {
     dt_head_top();
     cv_rect(0, 45, 240, pan_h - 45, DT_FACE);
+    {                                        /* the plate's top in the shadow of the case's lip over it, its foot lit
+                                              * along the case's front edge (tools/dt_case.py: its top's 19 rows, its
+                                              * foot's last 3, in screen rows) */
+        static const uint8_t TOP[4] = {0, 7, 8, 22};
+        int32_t i;
+        for (i = 0; i < 4; i++)
+            cv_rect(0, 45 + i, 240, 1, grey(TOP[i]));
+        cv_rect(0, pan_h - 2, 240, 1, grey(22));
+        cv_rect(0, pan_h - 1, 240, 1, grey(93));
+    }
     dt_cheek(0, 45, 0, 5);
     if (right)
         dt_cheek(234, 45, 239, 234);
