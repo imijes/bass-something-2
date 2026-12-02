@@ -20,9 +20,11 @@ expect prox_cal 0
 wait 2500
 ble connect
 ble rssi -23
+expect cutoff >-1
 spin PRESET 1
-wait 1000
-expect cutoff 0
+wait 2000
+# picked, the controller still: the knob keeps its setting; moved, PROX takes it
+expect cutoff 58
 ble rssi -50
 wait 1500
 expect prox 127

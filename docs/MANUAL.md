@@ -1438,7 +1438,7 @@ On GLOBAL CONNECT (GLO twice), turn PRESET (PROX) to pick the knob, or OFF. It c
 recorder records but the drums' volumes, in this order: the bass's FREQUENCY, RESONANCE, ARP RHYTHM and ARP OCTAVES,
 each drum's tuning, then the Space Echo's MODE, its three sends, WOW, REVERB VOLUME, ECHO VOLUME, INPUT, INTENSITY
 and REPEAT RATE. The Prox line shows the knob
-and where PROX has it, 0 to 127, with the signal under it. While it's on, PROX holds that knob: a turn by hand lasts until the controller moves.
+and where PROX has it, 0 to 127, with the signal under it. While it's on, PROX holds that knob: a turn by hand lasts until the controller moves. Picking a knob doesn't change it: PROX waits until PRESET has rested on it for a moment and the controller then moves, so scrolling the list leaves every knob it passes as it was.
 PROX's moves are recorded by the motion recorder like a hand's. A controller can pick the target too: CC 4 (MIDI's Foot Controller) on the bass's or the piano's CC channel, in the
 list's order, each target a span of its values so a short fader can land on one, the most played wider:
 

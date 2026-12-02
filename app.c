@@ -5882,15 +5882,18 @@ static int prox_rssi(void)                   /* the link's signal, dBm; 0: none 
 #define PROX_K 0.18f                         /* a look's smoothing: 1 - e^(-20 ms / 0.1 s) */
 #define PROX_NEAR 23u                        /* uncalibrated: touching, -dBm (an SP-1 2026-11-09) */
 #define PROX_FAR 50u                         /* arm's length, sweeping */
-#define PROX_SETTLE 700u                     /* ms on a new target before it's turned: scrolling the list past knobs
+#define PROX_SETTLE 1500u                    /* ms on a new target before it's turned: scrolling the list past knobs
                                               * leaves them be */
+#define PROX_TAKE 6u                         /* and then only once the link has moved so far from where it was when the
+                                              * target was picked: a knob picked keeps its setting till the controller
+                                              * moves */
 static struct {
     uint32_t at;                             /* its last look */
     float e, x, lo, hi;                      /* the smoothed signal, dBm; where it is, 0 near .. 1 far; calibrating: its
                                               * lowest, highest */
     uint32_t since;                          /* when the target last changed */
-    uint8_t cal, live, v, tgt, seen;         /* calibrating; a link read last look; the 0..127 out; the target it went to;
-                                              * the target last look */
+    uint8_t cal, live, v, tgt, seen, v_sel;  /* calibrating; a link read last look; the 0..127 out; the target it went to;
+                                              * the target last look; the 0..127 when it was picked (255: not read yet) */
 } prox;
 static int prox_calibrating(void) { return prox.cal; }
 static void prox_put(uint32_t g, uint32_t v)   /* value g (MO_*) at v of 0..127, in its own range */
@@ -5915,6 +5918,7 @@ static void prox_step(void)                  /* the main loop's (input) */
     if (prox.seen != set.prox_tgt) {
         prox.seen = set.prox_tgt;
         prox.since = now;
+        prox.v_sel = 255u;
     }
     if ((!set.prox_tgt && !prox.cal) || !(r = prox_rssi())) {
         prox.live = 0;
@@ -5923,6 +5927,7 @@ static void prox_step(void)                  /* the main loop's (input) */
     if (!prox.live) {                        /* (a link again: from where it is, its knob at once) */
         prox.e = (float)r;
         prox.tgt = 0;
+        prox.v_sel = 255u;
     }
     prox.live = 1;
     prox.e += PROX_K * (1.0f - 0.6f * prox.x) * ((float)r - prox.e);   /* (0.1 s near, deeper out to 0.25 s far:
@@ -5939,8 +5944,11 @@ static void prox_step(void)                  /* the main loop's (input) */
     f = 1.0f - (float)(set.prox_far ? set.prox_far : PROX_FAR);
     x = prox.x = fm_minf(fm_maxf((n - prox.e) / (n - f), 0.0f), 1.0f);
     v = (uint32_t)(x * x * 127.0f + 0.5f);
-    if (prox.tgt != set.prox_tgt && now - prox.since < PROX_SETTLE)
-        return;                              /* (still scrolling the list) */
+    if (prox.v_sel == 255u)
+        prox.v_sel = (uint8_t)v;
+    if (prox.tgt != set.prox_tgt && (now - prox.since < PROX_SETTLE || (v + PROX_TAKE > prox.v_sel
+                                                                       && v < prox.v_sel + PROX_TAKE)))
+        return;                              /* (still scrolling the list; or settled, the controller not moved yet) */
     if (v + 1u < prox.v || v > prox.v + 1u || ((v == 0u || v == 127u) && v != prox.v) || prox.tgt != set.prox_tgt) {
         prox.v = (uint8_t)v;                 /* (a step's dead band; the ends always; a new target at once) */
         prox.tgt = set.prox_tgt;
