@@ -683,6 +683,7 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
                                               * exactly 3 times it, as a wheel's tooth gives it: the tempered drawbars
                                               * beat against it, the shimmer; the top wheels' 2nd too, 2a^2 - 1, no
                                               * wheel an octave over them to carry it) */
+        const float c1 = 1.0f + 3.0f * h3, c3 = 4.0f * h3;   /* (a + h3 a(3 - 4a^2), gathered) */
         float a = b3_tab(b3_wave[1], ph), b = b3_tab(b3_wave[1], ph + b3.inc[w]), nx;
         float g = b3.g[w], dg = b3.dg[w], d = b3.d[w], dd = b3.dd[w], pg = b3.pg[w], dpg = b3.dpg[w];
         const int dry = d != 0.0f || dd != 0.0f;
@@ -691,10 +692,16 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
                 bus[i] += g * a;
                 nx = kc * b - a, a = b, b = nx;
             }
+        else if (pg == 0.0f && dpg == 0.0f && !dry && h2 == 0.0f)   /* (its 3rd alone, a(1 + 3 h3) - 4 h3 a^3: the
+                                              * 2nd's only on the top octave's) */
+            for (i = 0; i < B3_CH; i++, g += dg) {
+                bus[i] += g * a * (c1 - c3 * a * a);
+                nx = kc * b - a, a = b, b = nx;
+            }
         else if (pg == 0.0f && dpg == 0.0f && !dry)
             for (i = 0; i < B3_CH; i++, g += dg) {
                 const float a2 = a * a;
-                bus[i] += g * (a + h3 * a * (3.0f - 4.0f * a2) + h2 * (2.0f * a2 - 1.0f));
+                bus[i] += g * (a * (c1 - c3 * a2) + h2 * (2.0f * a2 - 1.0f));
                 nx = kc * b - a, a = b, b = nx;
             }
         else if (pg == 0.0f && dpg == 0.0f && g == 0.0f && dg == 0.0f && !rich)
@@ -705,12 +712,12 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
         else if (pg == 0.0f && dpg == 0.0f && g == 0.0f && dg == 0.0f)
             for (i = 0; i < B3_CH; i++, d += dd) {
                 const float a2 = a * a;
-                dbus[i] += d * (a + h3 * a * (3.0f - 4.0f * a2) + h2 * (2.0f * a2 - 1.0f));
+                dbus[i] += d * (a * (c1 - c3 * a2) + h2 * (2.0f * a2 - 1.0f));
                 nx = kc * b - a, a = b, b = nx;
             }
         else
             for (i = 0; i < B3_CH; i++, g += dg, d += dd, pg += dpg) {
-                const float a2 = a * a, v = a + h3 * a * (3.0f - 4.0f * a2) + h2 * (2.0f * a2 - 1.0f);
+                const float a2 = a * a, v = a * (c1 - c3 * a2) + h2 * (2.0f * a2 - 1.0f);
                 bus[i] += g * v;
                 dbus[i] += d * v;
                 pbus[i] += pg * a;
