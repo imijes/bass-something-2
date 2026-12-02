@@ -8595,24 +8595,103 @@ static uint32_t mix_lights(void)             /* its keys lit: a strip's mute key
         l |= (uint32_t)!(set.mix_mute >> c & 1u) << MX_KEY[c] | (uint32_t)(set.mix_solo >> c & 1u) << (MX_KEY[c] + 12u);
     return l;
 }
+/* MIX HOME as the Mix Something 850 (the look of a 1970s powered mixer, its maker's name left off): brushed
+ * aluminium strips top and bottom and cream end caps round a black face; a row a strip (its number, LEVEL, PAN and
+ * DRIVE knobs in white tick rings, a cream IN/OUT rocker its mute, its name under; S: soloed), this view's column cyan;
+ * past a white rule the master: a VU meter as the limiter's reduction (at rest on 0, falling left), the LIMIT lamp,
+ * CEILING (SELECT), FEEDBACK (PRESET; MASTER's K2), TONE and DRIVE (MASTER's K3, K4) */
+#define AC_CREAM RGB(226, 220, 200)
+static void ac_alu(int32_t y0, int32_t h)    /* a brushed strip, screws at its ends and middle */
+{
+    int32_t y, x;
+    for (y = 0; y < h; y++)
+        cv_rect(3, y0 + y, 234, 1, grey(176 - y * 22 / h + ((y * 7 + 3) % 5 == 0 ? -12 : 0)));
+    cv_rect(3, y0 + h - 1, 234, 1, grey(70));
+    for (x = 8; x < 240; x += 112) {
+        disc(x, y0 + h / 2, 2, grey(120));
+        cv_rect(x - 1, y0 + h / 2, 3, 1, grey(60));
+    }
+}
+static void ac_knob(int32_t cx, int32_t cy, int32_t r, int32_t v, uint32_t f)   /* a knob in its ring of white ticks */
+{
+    int32_t i, j, x0, y0, x1, y1;
+    for (i = 0; i < 11; i++)                 /* 7 to 5 o'clock, as bs2_knob's sweep */
+        for (j = -2; j <= 2; j++) {
+            const float a = ((float)i / 10.0f - 0.5f) * (FM_PI * 5.0f / 3.0f) + (float)j * 0.035f;
+            pt_at(cx, cy, r + 2, a, &x0, &y0);
+            pt_at(cx, cy, r + 4, a, &x1, &y1);
+            cv_line(x0, y0, x1, y1, f & KF_DIM ? P_DIM : P_SILK);
+        }
+    bs2_knob(cx, cy, r, v, 127, f | KF_NODOTS);
+}
+static void ac_rocker(int32_t x, int32_t y, int in, int lit)   /* 20 x 10 from x, y: the cream half down on IN or OUT */
+{
+    cv_rect(x - 1, y - 1, 22, 12, grey(60));
+    cv_rect(x, y, 20, 10, P_KSHADOW);
+    cv_rect(x + (in ? 1 : 10), y + 1, 9, 8, lit ? P_CYAN : AC_CREAM);
+    cv_rect(x + (in ? 1 : 10), y + 1, 9, 2, lit ? P_CYAN : RGB(250, 246, 232));
+    cv_rect(x + (in ? 9 : 10), y + 1, 1, 8, RGB(150, 144, 128));
+}
 static void mix_draw(void)
 {
+    static const char *const COL[3] = {"LEVEL", "PAN", "DRIVE"};
     char t[24];
-    uint32_t c;
-    const uint32_t solo = set.mix_solo & 31u;
+    uint32_t c, v;
+    const uint32_t solo = set.mix_solo & 31u, mv = ui.mview;
     const float gr = lim_g < 0.999f ? -6.0206f * fm_log2f(lim_g) : 0.0f;
+    int32_t x0, y0, x1, y1;
     cv_rect(0, 0, 240, TALL_H, P_BG);
-    cv_text(cv_text(10, 8, &FONT_B, "MIX", P_SILK) + 8, 8, &FONT_B, MV_NAME[ui.mview], P_BAR);
-    cv_rect(10, 27, 116, 2, P_BAR);
-    t[0] = 0;
-    text_cat(t, "CEILING ");
-    mx_ceil_text(t + 8);
-    cv_text(232 - text_w(&FONT_XS, t), 6, &FONT_XS, t, knob_lit(EN_SELECT) ? P_CYAN : P_SILK);
-    tag(232 - text_w(&FONT_XS, t) / 2, 10, EN_SELECT);
-    if (ui.mview != MV_MASTER)               /* (FEEDBACK, PRESET's on every view: MASTER's shows it on K2's knob) */
-        tag(140, 14, EN_PRESET);
-    t[0] = 0;
-    text_cat(t, "LIMIT ");
+    cv_rect(0, 0, 3, TALL_H, AC_CREAM);      /* (the end caps) */
+    cv_rect(237, 0, 3, TALL_H, AC_CREAM);
+    ac_alu(0, 7);
+    ac_alu(138, 22);
+    cv_text(15, 141, &FONT_B, "850", RGB(16, 16, 16));
+    cv_text(225 - text_w(&FONT_B, "MIX SOMETHING"), 141, &FONT_B, "MIX SOMETHING", RGB(16, 16, 16));
+    for (c = 0; c < 3u; c++)                 /* the columns' names, this view's cyan */
+        cv_text(32 + (int32_t)c * 26 - text_w(&FONT_T, COL[c]) / 2, 8, &FONT_T, COL[c], mv == c ? P_CYAN : P_SILK);
+    for (c = 0; c < NMX; c++) {
+        const int32_t cy = 30 + (int32_t)c * 22;
+        const int on = solo ? (int)(solo >> c & 1u) : !(set.mix_mute >> c & 1u);
+        const uint32_t k = MX_ENC[c];
+        t[0] = (char)('1' + c), t[1] = 0;
+        cv_text(8, cy - 8, &FONT_B, t, on ? P_SILK : grey(90));
+        for (v = 0; v < 3u; v++) {
+            const int32_t val = v == 0u ? (int32_t)mx_level(c) : v == 1u ? set.mix_pan[c] : set.mix_drive[c];
+            ac_knob(32 + (int32_t)v * 26, cy, 7, val, (v == 1u ? KF_BIP : 0u) | (mv == v && knob_lit(k) ? KF_LIT : 0u));
+        }
+        ac_rocker(100, cy - 9, !(set.mix_mute >> c & 1u), 0);
+        cv_text(110 - text_w(&FONT_T, MX_NAME[c]) / 2, cy + 2, &FONT_T, MX_NAME[c], on ? P_SILK : grey(90));
+        if (solo >> c & 1u)
+            cv_text(121, cy - 9, &FONT_T, "S", P_CYAN);
+        if (mv < MV_MASTER)
+            tag(32 + (int32_t)mv * 26, cy, k);
+    }
+    cv_rect(126, 10, 1, 126, P_SILK);        /* the master's rule */
+    cv_rect(129, 9, 72, 49, grey(60));       /* the meter: its cream face, the black plate under, the needle's */
+    cv_rect(130, 10, 70, 34, AC_CREAM);
+    cv_rect(130, 44, 70, 13, RGB(10, 10, 10));
+    disc(165, 50, 2, grey(40));
+    cv_text(133, 10, &FONT_T, "VU", RGB(30, 30, 30));
+    cv_text(196 - text_w(&FONT_T, "VU"), 10, &FONT_T, "VU", P_LEDON);
+    {
+        static const int8_t DB[10] = {-20, -10, -7, -5, -3, -1, 0, 1, 2, 3};
+        float a;
+        for (v = 0; v < 10u; v++) {          /* the scale: a VU's, its voltage across the arc */
+            a = (fm_exp2f((float)DB[v] * 0.16610f) - 0.1f) * (1.6f / 1.3125f) - 0.8f;
+            pt_at(165, 66, 40, a, &x0, &y0);
+            pt_at(165, 66, DB[v] % 5 && DB[v] > -7 ? 44 : 46, a, &x1, &y1);
+            cv_line(x0, y0, x1, y1, DB[v] > 0 ? P_LEDON : RGB(30, 30, 30));
+        }
+        for (a = 0.9f * (1.6f / 1.3125f) - 0.8f; a <= 0.8f; a += 0.02f) {   /* (the red past 0) */
+            pt_at(165, 66, 42, a, &x0, &y0);
+            cv_rect(x0, y0, 2, 2, P_LEDON);
+        }
+        a = (fm_exp2f(-(gr < 20.0f ? gr : 20.0f) * 0.16610f) - 0.1f) * (1.6f / 1.3125f) - 0.8f;
+        pt_at(165, 66, 24, a, &x0, &y0);
+        pt_at(165, 66, 46, a, &x1, &y1);
+        cv_line(x0, y0, x1, y1, RGB(20, 20, 20));
+    }
+    t[0] = 0;                                /* the reduction on the plate */
     if (gr >= 0.05f) {
         text_cat(t, "-");
         int_text((int32_t)gr, t + strlen(t));
@@ -8620,39 +8699,25 @@ static void mix_draw(void)
         int_text((int32_t)(gr * 10.0f) % 10, t + strlen(t));
         text_cat(t, " DB");
     } else
-        text_cat(t, "--");
-    cv_text(232 - text_w(&FONT_T, t), 20, &FONT_T, t, gr >= 0.05f ? P_CYAN : grey(150));
-    if (ui.mview == MV_MASTER) {             /* (the master's: FEEDBACK, TONE, DRIVE on K2 .. K4, the last three) */
-        for (c = 0; c < 3u; c++) {
-            const int32_t cx = 74 + (int32_t)c * 46;
-            const uint32_t k = EN_K2 + c, lit = knob_lit(k) || (!c && knob_lit(EN_PRESET));
-            cv_text(cx - text_w(&FONT_T, MM_NAME[c]) / 2, 40, &FONT_T, MM_NAME[c], P_SILK);
-            bs2_knob(cx, 78, 16, *mm_ref(c), 127, lit ? KF_LIT : 0u);
-            int_text(*mm_ref(c), t);
-            cv_text(cx - text_w(&FONT_T, t) / 2, 104, &FONT_T, t, lit ? P_CYAN : P_SILK);
-            tag(cx, 78, k);
-        }
-        cv_text(10, 124, &FONT_T, "PRESET: FEEDBACK ON EVERY VIEW", grey(150));
-        return;
+        text_cat(t, "LIMIT --");
+    cv_text(165 - text_w(&FONT_T, t) / 2, 44, &FONT_T, t, gr >= 0.05f ? P_CYAN : grey(150));
+    cv_text(220 - text_w(&FONT_T, "LIMIT") / 2, 8, &FONT_T, "LIMIT", P_SILK);   /* the pilot lamp: limiting */
+    cv_rect(212, 20, 16, 9, grey(60));
+    cv_rect(213, 21, 14, 7, gr >= 0.05f ? RGB(230, 30, 36) : P_LEDOFF_R);
+    ac_knob(220, 46, 7, set.mix_ceil, knob_lit(EN_SELECT) ? KF_LIT : 0u);
+    cv_text(220 - text_w(&FONT_T, "CEILING") / 2, 57, &FONT_T, "CEILING", knob_lit(EN_SELECT) ? P_CYAN : P_SILK);
+    tag(220, 46, EN_SELECT);
+    for (v = 0; v < 3u; v++) {               /* FEEDBACK, TONE, DRIVE */
+        static const int16_t X[3] = {148, 221, 188}, Y[3] = {96, 92, 96}, R[3] = {12, 7, 12};
+        const uint32_t k = EN_K2 + v, lit = (mv == MV_MASTER && knob_lit(k)) || (!v && knob_lit(EN_PRESET));
+        ac_knob(X[v], Y[v], R[v], *mm_ref(v), lit ? KF_LIT : 0u);
+        cv_text(X[v] - text_w(&FONT_T, MM_NAME[v]) / 2, Y[v] + R[v] + 6, &FONT_T, MM_NAME[v],
+                lit ? P_CYAN : mv == MV_MASTER ? P_CYAN : P_SILK);
+        if (mv == MV_MASTER)
+            tag(X[v], Y[v], k);
     }
-    for (c = 0; c < NMX; c++) {
-        const int32_t x = 8 + (int32_t)c * 46, cx = x + 20;
-        const int on = solo ? (int)(solo >> c & 1u) : !(set.mix_mute >> c & 1u);
-        const uint16_t ink = on ? P_SILK : grey(90);
-        const int32_t lv = ui.mview == MV_DRIVE ? (int32_t)set.mix_drive[c] : (int32_t)mx_level(c), y = 116 - lv * 44 / 127;
-        cv_text(cx - text_w(&FONT_T, MX_NAME[c]) / 2, 30, &FONT_T, MX_NAME[c], ink);
-        bs2_knob(cx, 57, 9, set.mix_pan[c], 127, ui.mview == MV_PAN && knob_lit(MX_ENC[c]) ? KF_LIT : 0u);
-        cv_rect(cx - 2, 70, 4, 50, grey(60));
-        cv_rect(cx - 9, y, 18, 6, ui.mview != MV_PAN && knob_lit(MX_ENC[c]) ? P_CYAN : ui.mview == MV_DRIVE ? P_LEDON : ink);
-        if (ui.mview == MV_PAN)
-            mx_pan_text(set.mix_pan[c], t);
-        else
-            int_text(lv, t);
-        cv_text(cx - text_w(&FONT_T, t) / 2, 124, &FONT_T, t, ink);
-        cv_text(x + 8, 135, &FONT_T, "M", set.mix_mute >> c & 1u ? P_LEDON : grey(70));
-        cv_text(x + 26, 135, &FONT_T, "S", solo >> c & 1u ? P_CYAN : grey(70));
-        tag(cx, ui.mview == MV_PAN ? 57 : 95, MX_ENC[c]);
-    }
+    if (mv != MV_MASTER)
+        tag(148, 96, EN_PRESET);
 }
 static void shome_draw(void)
 {
