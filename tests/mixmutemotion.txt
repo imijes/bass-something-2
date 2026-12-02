@@ -1,0 +1,64 @@
+# MIX HOME's mutes and solos in the motion recorder: F3 (the bass's mute) recorded, then played back over
+# a hand's change. tools/build.py bs2 --host, then from the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/mixmutemotion.txt bs2/build/host
+wait 600
+listen
+tap HOME
+wait 2500
+expect drum 1
+tap REC
+wait 30
+tap PLAY
+wait 500
+expect dt_run 1
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect page 59
+expect mix_mute 0
+press REC
+wait 50
+tap OCT-
+wait 50
+release REC
+wait 50
+said MOTION RECORDING
+wait 300
+key 0 down 100
+wait 30
+key 0 up
+said BASS MUTED
+expect mix_mute 1
+wait 2500
+press REC
+wait 50
+tap OCT-
+wait 50
+release REC
+wait 50
+said MOTION
+key 0 down 100
+wait 30
+key 0 up
+said BASS ON
+expect mix_mute 0
+wait 7000
+expect mix_mute 1
+# a solo too (an octave up: F4), its lane SOLOS
+key 12 down 100
+wait 30
+key 12 up
+said BASS SOLO ON
+expect mix_solo 1
+press REC
+wait 50
+tap OCT+
+wait 50
+release REC
+wait 50
+said MIX MOTION CLEARED

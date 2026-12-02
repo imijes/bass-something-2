@@ -166,7 +166,8 @@ int fx_awake(void)                           /* the room still sounding (the mai
  * starts it from silence, as a circuit's would. The limiter: a block late (LIM_D), its gain planned per block, its ceiling
  * a hard one after it */
 #define FB_SAG 0.9f                          /* the bias's sag by the loop's level */
-#define FB_SAG_C 0.0008f                     /* (its follower, about 30 ms; the bias it sets taken a block at a time) */
+#define FB_SAG_C 0.0008f                     /* (its follower, about 30 ms; the bias it sets glides there across a block,
+                                              * its clip's DC with it: a step a block ticked, ADAA's half-sample the more) */
 #define LIM_D APP_BLOCK                      /* the limiter's look-ahead: a block (2.9 ms) */
 #define LIM_REL 0.00038f                     /* its rise a sample (60 ms) */
 float mx_src[NMXS][APP_BLOCK] PLAT_POOL;
@@ -174,24 +175,62 @@ volatile float lim_g = 1.0f;
 #ifdef PLAT_HOST
 float mx_pk[2], lim_min = 1.0f;
 #endif
-static float fb_lh[2], fb_ll[2], fb_z[2], fb_env, lim_d[2][LIM_D], lim_pk;
+static float fb_lh[2], fb_ll[2], fb_z[2], fb_env, fb_b0, lim_d[2][LIM_D], lim_pk;
 static uint32_t fb_rng = 1u, lim_w;
-void mx_fb_clear(void) { fb_z[0] = fb_z[1] = fb_lh[0] = fb_lh[1] = fb_ll[0] = fb_ll[1] = fb_env = 0.0f; }
+void mx_fb_clear(void) { fb_z[0] = fb_z[1] = fb_lh[0] = fb_lh[1] = fb_ll[0] = fb_ll[1] = fb_env = fb_b0 = 0.0f; }
 FX_IN float mx_sat(float x)                 /* a soft clip, tanh's kind for colour, no divide: x - 4/27 x^3 (tanh's slope
                                               * at 0), flat at +-1.5 (its knee a little firmer than tanh's) */
 {
     return x >= 1.5f ? 1.0f : x <= -1.5f ? -1.0f : x * (1.0f - 0.148148f * x * x);
 }
-FX_IN float mx_clip(const mx_drv_t *d, float x) { return d->out * mx_sat(x * d->in); }   /* (inline: a few multiplies,
-                                              * no divide, cheaper than a call) */
+#ifndef MX_AA
+#define MX_AA 1                              /* 1: the clips anti-aliased (ADAA) */
+#endif
+#if MX_AA
+/* the clip anti-aliased (first-order ADAA, as the bass's distortion): the slope of mx_sat's antiderivative between this
+ * sample and the last, the clip of their middle when they are too near for it; half a sample late. z: x[n-1], its square */
+FX_IN float mx_satf(float x)                 /* (mx_sat's antiderivative: x^2/2 - x^4/27, past +-1.5 straight on) */
+{
+    const float a = fm_fabsf(x), q = x * x;
+    return a >= 1.5f ? a - 0.5625f : q * (0.5f - q * (1.0f / 27.0f));
+}
+FX_HOT __attribute__((noinline)) static float mx_aa_edge(float x, float x1)   /* (across the flat: the slope) */
+{
+    const float d = x - x1;
+    return fm_fabsf(d) > 1e-3f ? (mx_satf(x) - mx_satf(x1)) / d : mx_sat(0.5f * (x + x1));
+}
+FX_HOT __attribute__((noinline)) static float mx_aa(float *z, float x)   /* (both inside +-1.5, the slope with no
+                                              * divide: (x + x1)(1/2 - (x^2 + x1^2)/27); both past it on one side, flat) */
+{
+    const float x1 = z[0], q = x * x, q1 = z[1];
+    float y;
+    z[0] = x, z[1] = q;
+    if (q < 2.25f && q1 < 2.25f)
+        y = (x + x1) * (0.5f - (q + q1) * (1.0f / 27.0f));
+    else if (q >= 2.25f && q1 >= 2.25f && (x > 0.0f) == (x1 > 0.0f))
+        y = x > 0.0f ? 1.0f : -1.0f;
+    else
+        y = mx_aa_edge(x, x1);
+    return y;
+}
+static float mx_az[8][2];                    /* (the strips' drives: bass, drums, piano, organ L R, echo; the output's L R) */
+static float fb_az[2][2];
+#define mx_clip(d, x, k) ((d)->out * mx_aa(mx_az[k], (x) * (d)->in))
+#else
+#define mx_clip(d, x, k) ((d)->out * mx_sat((x) * (d)->in))   /* (inline: a few multiplies, no divide) */
+#endif
 FX_HOT __attribute__((noinline)) static float fb_step(float x, uint32_t j, float k, float ch, float cl, float bias,
-                                                     float tb)   /* (bias: the sag's, tb its clip's; a block's) */
+                                                     float tb)   /* (bias: the sag's, tb its clip's; a sample's) */
 {
     const float v = fb_z[j];
     float w;
     fb_lh[j] += (v - fb_lh[j]) * ch;
     fb_ll[j] += (v - fb_ll[j]) * cl;
+#if MX_AA
+    w = mx_aa(fb_az[j], (fb_lh[j] - fb_ll[j]) * k * (2.0f / MX_FS) + bias) - tb;
+#else
     w = mx_sat((fb_lh[j] - fb_ll[j]) * k * (2.0f / MX_FS) + bias) - tb;
+#endif
     if (!j)
         fb_env += (fm_fabsf(w) - fb_env) * FB_SAG_C;
     fb_rng = fb_rng * 1664525u + 1013904223u;
@@ -203,7 +242,9 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
     float gl[NMX], gr[NMX], dl[NMX], dr[NMX], pk = 0.0f, g = lim_g, t, dg;
     float *const ol = mx_src[MXS_ORGL], *const or_ = mx_src[MXS_ORGR];   /* (the mix, left and right, over the organ's
                                               * sides as it goes) */
-    const float fbk = p->fbk, ch = p->fch, cl = p->fcl, c = p->ceil, bias = FB_SAG * fb_env, tb = mx_sat(bias);
+    const float fbk = p->fbk, ch = p->fch, cl = p->fcl, c = p->ceil, b1 = FB_SAG * fb_env,
+                dbias = (b1 - fb_b0) / (float)(n ? n : 1u);
+    float bias = fb_b0;
     uint32_t i, k, w = lim_w, ramp = 0, odrv = p->od.in > 0.0f, unity = 1;
     const uint32_t db = p->dv[MX_BASS].in > 0.0f, dd = p->dv[MX_DRUMS].in > 0.0f, dp = p->dv[MX_PIANO].in > 0.0f,
                    dor = p->dv[MX_ORGAN].in > 0.0f, de = p->dv[MX_ECHO].in > 0.0f;   /* (the strips driven: only theirs
@@ -220,15 +261,15 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
               xol = ol[i], xor = or_[i], l, r, a;
         const float room = mx_src[MXS_ROOM][i];
         if (db)
-            xb = mx_clip(&p->dv[MX_BASS], xb);
+            xb = mx_clip(&p->dv[MX_BASS], xb, 0);
         if (dd)
-            xd = mx_clip(&p->dv[MX_DRUMS], xd);
+            xd = mx_clip(&p->dv[MX_DRUMS], xd, 1);
         if (dp)
-            xr = mx_clip(&p->dv[MX_PIANO], xr);
+            xr = mx_clip(&p->dv[MX_PIANO], xr, 2);
         if (dor)
-            xol = mx_clip(&p->dv[MX_ORGAN], xol), xor = mx_clip(&p->dv[MX_ORGAN], xor);
+            xol = mx_clip(&p->dv[MX_ORGAN], xol, 3), xor = mx_clip(&p->dv[MX_ORGAN], xor, 4);
         if (de)
-            xe = mx_clip(&p->dv[MX_ECHO], xe);
+            xe = mx_clip(&p->dv[MX_ECHO], xe, 5);
         if (unity) {
             const float m = xb + xd + xr + xe + room;
             l = m + xol, r = m + xor;
@@ -239,10 +280,13 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
                 for (k = 0; k < NMX; k++)
                     gl[k] += dl[k], gr[k] += dr[k];
         }
-        if (fbk > 0.0f)
+        if (fbk > 0.0f) {
+            float tb;
+            bias += dbias, tb = mx_sat(bias);
             l = fb_step(l, 0, fbk, ch, cl, bias, tb), r = fb_step(r, 1, fbk, ch, cl, bias, tb);
+        }
         if (odrv)
-            l = mx_clip(&p->od, l), r = mx_clip(&p->od, r);
+            l = mx_clip(&p->od, l, 6), r = mx_clip(&p->od, r, 7);
         a = fm_fabsf(l) > fm_fabsf(r) ? fm_fabsf(l) : fm_fabsf(r);
         pk = a > pk ? a : pk;
         ol[i] = l, or_[i] = r;
@@ -280,5 +324,6 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
     }
     lim_min = t < lim_min ? t : lim_min;
 #endif
+    fb_b0 = b1;
     lim_g = t, lim_pk = pk, lim_w = w;
 }

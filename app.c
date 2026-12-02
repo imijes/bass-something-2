@@ -994,9 +994,10 @@ static void seq_beat(void)                   /* a 16th of the arp's rhythm, the 
 #define MO_CELLS 16u                         /* GLOBAL MOTION's bars drawn: a cell each, past 16 a few bars each */
 #define MO_TOUCH_MS 300u                     /* a hand on it holds the loop's moves off so long after its last */
 #define MO_NSE 10u                           /* the Space Echo's (MO_SE_AT) */
-#define MO_NMIX 18u                          /* MIX HOME's (mo_ref): the bass's, the drums', the piano's and the echo's
+#define MO_NMIX 20u                          /* MIX HOME's (mo_ref): the bass's, the drums', the piano's and the echo's
                                               * levels (the organ's: MO_OVOL), the five pans, the five drives, FEEDBACK, TONE,
-                                              * the output's DRIVE, the limiter's ceiling */
+                                              * the output's DRIVE, the limiter's ceiling, the keys' mutes and solos (a bit
+                                              * each strip) */
 enum { MO_CUTOFF, MO_RESO, MO_RHY, MO_AOCT, MO_DVOL, MO_DTUNE = MO_DVOL + NDT, MO_SE = MO_DTUNE + NDT, MO_ORG = MO_SE + MO_NSE,
        MO_OVOL = MO_ORG + 36, MO_OCAN, MO_MIX, MO_ROLL = MO_MIX + MO_NMIX, MO_PAT = MO_ROLL + 1 + NDT };   /* (MO_ORG: the
                                               * organ's drawbars, its four sets' nine; MO_OVOL its volume, MO_OCAN its CANCEL
@@ -1088,15 +1089,16 @@ static int mo_lane(uint32_t g)               /* move g's lane on (LANES) */
     if (w == 2u)
         return g - MO_SE == l - 1u;
     if (w == 4u)                             /* (MIX's: LEVELS, PANS, DRIVES, then the master's four, each its own) */
-        return l <= 3u ? (g - MO_MIX < 4u ? 1u : (g - MO_MIX - 4u) / 5u + 2u) == l : g - MO_MIX == l + 10u;
+        return l <= 3u ? g - MO_MIX < 14u && (g - MO_MIX < 4u ? 1u : (g - MO_MIX - 4u) / 5u + 2u) == l
+                       : g - MO_MIX == l + 10u;
     if (w == 3u)
         return g == MO_OVOL ? l == 14u : g == MO_OCAN ? l == 15u : l <= 4u ? (g - MO_ORG) / 9u == l - 1u : l < 14u && (g - MO_ORG) % 9u == l - 5u;   /* (a set; a footage, in
                                               * each set) */
     return l == 1u ? g >= MO_DVOL && g < MO_DTUNE : l == 2u ? g >= MO_DTUNE && g < MO_SE
          : l == 3u ? g >= MO_ROLL && g < MO_PAT : g == MO_PAT;   /* (the drums': volumes, tunings, the roll, cues) */
 }
-#define MO_STEPPED(g) ((g) == MO_RHY || (g) == MO_AOCT || (g) == MO_SE + 3u || (g) == MO_OCAN)   /* (no glide: choices, the
-                                              * MODE's, CANCEL's) */
+#define MO_STEPPED(g) ((g) == MO_RHY || (g) == MO_AOCT || (g) == MO_SE + 3u || (g) == MO_OCAN || (g) >= MO_MIX + 18u)   /* (no
+                                              * glide: choices, the MODE's, CANCEL's, the mutes' and solos') */
 static void mo_pat(uint32_t n);
 static void mo_clock(uint32_t m)             /* eng_run's: the clock's ticks in m samples */
 {
@@ -3305,7 +3307,8 @@ static const char *const MO_LN_BASS[1 + MO_DVOL] = {"ALL", "FREQUENCY", "RESONAN
 static const char *const MO_LN_DRUM[5] = {"ALL", "VOLUMES", "TUNINGS", "ROLL", "PATTERNS"};
 static const char *const MO_LN_ECHO[1 + MO_NSE] = {"ALL", "INTENSITY", "REPEAT RATE", "INPUT", "MODE", "REVERB",
                                                     "ECHO", "BASS SEND", "DRUM SEND", "PIANO SEND", "WOW"};   /* (MO_SE_AT's) */
-static const char *const MO_LN_MIX[8] = {"ALL", "LEVELS", "PANS", "DRIVES", "FEEDBACK", "TONE", "OUT DRIVE", "CEILING"};
+static const char *const MO_LN_MIX[10] = {"ALL", "LEVELS", "PANS", "DRIVES", "FEEDBACK", "TONE", "OUT DRIVE", "CEILING",
+                                          "MUTES", "SOLOS"};
 static const char *const MO_LN_ORG[16] = {"ALL", "UPPER A#", "UPPER B", "LOWER A#", "LOWER B", "16'", "5 1/3'", "8'", "4'", "2 2/3'", "2'", "1 3/5'", "1 1/3'", "1'", "VOLUME", "CANCEL"};
 static const param_t MO_P[NE] = {
     [EN_SELECT] = {"FOR", MF(mfor), 0, MO_NINST, MO_FOR_NAME}, [EN_PRESET] = {"CLEAR", MF(clear), 0, 0, 0},
@@ -3316,7 +3319,7 @@ static const param_t MO_LANE_P[1 + MO_NINST] = {{"LANES", MF(lane[0]), 0, 0, MO_
                                      {"LANES", MF(lane[1]), 0, 4, MO_LN_DRUM},
                                      {"LANES", MF(lane[2]), 0, MO_NSE, MO_LN_ECHO},
                                      {"LANES", MF(lane[3]), 0, 15, MO_LN_ORG},
-                                     {"LANES", MF(lane[4]), 0, 7, MO_LN_MIX}};
+                                     {"LANES", MF(lane[4]), 0, 9, MO_LN_MIX}};
 
 static int32_t param_get(const param_t *q, const void *p)
 {
@@ -5594,7 +5597,7 @@ static uint32_t mo_bar(void);
 static uint8_t *mo_mix_ref(uint32_t j)       /* MIX HOME's value j (MO_NMIX's order) */
 {
     static uint8_t *const LV[4] = {&set.bvol_off, &dt.master, &set.rvol_off, &set.se_vol_off};
-    static uint8_t *const MS[4] = {&set.mix_fb, &set.mix_tone, &set.mix_odrive, &set.mix_ceil};
+    static uint8_t *const MS[6] = {&set.mix_fb, &set.mix_tone, &set.mix_odrive, &set.mix_ceil, &set.mix_mute, &set.mix_solo};
     return j < 4u ? LV[j] : j < 9u ? &set.mix_pan[j - 4u] : j < 14u ? &set.mix_drive[j - 9u] : MS[j - 14u];
 }
 static uint8_t *mo_ref(uint32_t g)           /* value g's */
