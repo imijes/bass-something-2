@@ -3137,7 +3137,7 @@ enum { PG_OSC, PG_MIX, PG_MENV, PG_LFO1, PG_LFO2, PG_PATCH, PG_ARP, PG_SEQ, PG_A
        PG_SHOME, PG_SIN, PG_SECHO, PG_SMOD, PG_RVIEW, PG_SVOICE, PG_DROOM, PG_ATOUCH, PG_WHEELS,
        PG_GMO, PG_OHOME, PG_OTABS, PG_OLES, PG_GCC, PG_OBARS, PG_STAPE, PG_OVIB, PG_MHOME, PG_SSEND, PG_MCH, PG_MMOD, PG_MMAS, NPAGES };                             /* (each new page last: the pages' numbers before it kept) */
 static const char *const PAGE_NAME[NPAGES] = {"OSCILLATORS", "PULSE WIDTH", "TRIGGERING", "LFOS", "LFO MODS", "PATCH", "ARP",
-                                              "SEQ", "ENVELOPES", "SUB OSC + MIXER", "FILTERS", "FILTERS LFO 2", "ENV MODS", "EFFECTS", "FX MODS", "ARP MODS", "HOME", "GLOBAL MIDI CHANNELS", "GLOBAL CLOCK",
+                                              "SEQ", "ENVELOPES", "SUB OSC + MIXER", "FILTERS", "FILTERS LFO 2", "ENV MODS", "EFFECTS", "FX MODS", "ARP MODS", "BASS HOME", "GLOBAL MIDI CHANNELS", "GLOBAL CLOCK",
                                               "GLOBAL DISPLAY", "GLOBAL DUMP", "RND SEED", "RND PATCH", "RND TRACKS",
                                               "GLOBAL CONNECT", "DRUM HOME", "CHANNEL 1", "CHANNEL 2", "CHANNEL 3",
                                               "CHANNEL 4", "CHANNEL 5", "CHANNEL 6", "DRUM MODS", "PATTERN", "SONG", "PATTERN INFO", "SONG INFO", "GLOBAL AUDIO", "GLOBAL KEYS",
@@ -4664,7 +4664,7 @@ static void page_go(uint32_t g)
     ui.map_until = pop_until();              /* (its controls' map for a moment: tags_draw) */
     ui.val_until = 0;
     slot_text(t);
-    app_say(PAGE_NAME[g], PATCH_PAGE(g) ? t : "");
+    app_say(PAGE_NAME[g], g == PG_PATCH ? t : "");   /* (the MASTER its patch too; HOME as the other HOMEs, its name) */
 }
 
 /* SAVE, as a Bass Station II's: pressed on a bass page, the MASTER, its display blinking the slot it stores to (the

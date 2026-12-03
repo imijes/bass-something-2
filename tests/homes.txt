@@ -1,0 +1,23 @@
+# Every HOME said by its name as HOME goes round (the screen reader, a mirror app): the bass's BASS HOME, as the
+# others. tools/build.py bs2 --host, then from the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/homes.txt bs2/build/host
+wait 600
+listen
+tap HOME
+wait 700
+said DRUM HOME
+tap HOME
+wait 700
+said PIANO HOME
+tap HOME
+wait 700
+said ORGAN HOME
+tap HOME
+wait 700
+said ECHO HOME
+tap HOME
+wait 700
+said MIX HOME
+tap HOME
+wait 700
+said BASS HOME
