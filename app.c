@@ -1003,7 +1003,7 @@ static void seq_beat(void)                   /* a 16th of the arp's rhythm, the 
 #define MO_MAXBARS 64u
 #define MO_CELLS 16u                         /* GLOBAL MOTION's bars drawn: a cell each, past 16 a few bars each */
 #define MO_TOUCH_MS 300u                     /* a hand on it holds the loop's moves off so long after its last */
-#define MO_NSE 10u                           /* the Space Echo's (MO_SE_AT) */
+#define MO_NSE 17u                           /* the Space Echo's (MO_SE_AT): its knobs and sends, then ECHO VOICE's seven */
 #define MO_NMIX 20u                          /* MIX HOME's (mo_ref): the bass's, the drums', the piano's and the echo's
                                               * levels (the organ's: MO_OVOL), the five pans, the five drives, FEEDBACK, TONE,
                                               * the output's DRIVE, the limiter's ceiling, the keys' mutes and solos (a bit
@@ -1057,7 +1057,12 @@ static const uint8_t MO_SE_AT[MO_NSE] = {offsetof(settings_t, se_int), offsetof(
                                          offsetof(settings_t, se_input), offsetof(settings_t, se_mode),
                                          offsetof(settings_t, se_rev), offsetof(settings_t, se_echo),
                                          offsetof(settings_t, se_send[0]), offsetof(settings_t, se_send[1]),
-                                         offsetof(settings_t, se_send[2]), offsetof(settings_t, se_wow)};
+                                         offsetof(settings_t, se_send[2]), offsetof(settings_t, se_wow),
+                                         offsetof(settings_t, se_voice[0]), offsetof(settings_t, se_voice[1]),
+                                         offsetof(settings_t, se_voice[2]), offsetof(settings_t, se_voice[3]),
+                                         offsetof(settings_t, se_voice[4]), offsetof(settings_t, se_voice[5]),
+                                         offsetof(settings_t, se_voice[6])};   /* (ECHO VOICE's: FEEDBACK, MULTI-HEAD,
+                                              * SATURATION, WOW DEPTH, FLUTTER, SPRING DRIP, SPRING DECAY) */
 typedef struct { uint16_t t; uint8_t tgt, v; } mo_ev_t;
 static mo_ev_t mo_ev[MO_N] PLAT_POOL;
 static volatile float mo_pos;                /* ticks since the clock started (the audio's, mo_clock) */
@@ -3412,7 +3417,9 @@ static const char *const MO_LN_ALL[1] = {"ALL"};
 static const char *const MO_LN_BASS[1 + MO_DVOL] = {"ALL", "FREQUENCY", "RESONANCE", "ARP RHYTHM", "ARP OCTAVES"};
 static const char *const MO_LN_DRUM[5] = {"ALL", "VOLUMES", "TUNINGS", "ROLL", "PATTERNS"};
 static const char *const MO_LN_ECHO[1 + MO_NSE] = {"ALL", "INTENSITY", "REPEAT RATE", "INPUT", "MODE", "REVERB",
-                                                    "ECHO", "BASS SEND", "DRUM SEND", "PIANO SEND", "WOW"};   /* (MO_SE_AT's) */
+                                                    "ECHO", "BASS SEND", "DRUM SEND", "PIANO SEND", "WOW",
+                                                    "FEEDBACK", "MULTI-HEAD", "SATURATION", "WOW DEPTH", "FLUTTER",
+                                                    "SPRING DRIP", "SPRING DECAY"};   /* (MO_SE_AT's) */
 static const char *const MO_LN_MIX[10] = {"ALL", "LEVELS", "PANS", "DRIVES", "FEEDBACK", "TONE", "OUT DRIVE", "CEILING",
                                           "MUTES", "SOLOS"};
 static const char *const MO_LN_ORG[16] = {"ALL", "UPPER A#", "UPPER B", "LOWER A#", "LOWER B", "16'", "5 1/3'", "8'", "4'", "2 2/3'", "2'", "1 3/5'", "1 1/3'", "1'", "VOLUME", "CANCEL"};

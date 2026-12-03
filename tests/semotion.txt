@@ -1,25 +1,38 @@
-# The motion recorder on the Space Echo (mo_step): REPEAT RATE's moves recorded over the arp's clock and played back;
-# REC + OCT+ on an echo page clears the echo's moves only, the knob back as the hand left it
+# The motion recorder on ECHO VOICE (mo_step, MO_SE_AT's last seven): REC + OCT- records its knobs over the drums'
+# clock (here K1, WOW DEPTH); the hand put back, the loop plays the move again. tools/build.py bs2 --host, then from the
+# repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/semotion.txt bs2/build/host
 wait 600
 listen
-midi B0 6C 7F
-midi 90 3C 64
-wait 100
-expect modesw 0
-wait 1100
-wait 600
-expect modesw 0
-wait 1100
-wait 600
-# (the organ's HOME, then the echo's)
-expect modesw 0
-wait 1100
-wait 600
-expect modesw 0
-wait 1100
+tap HOME
 wait 2500
+expect drum 1
+tap REC
+wait 30
+tap PLAY
+wait 500
+expect dt_run 1
+tap HOME
+wait 1000
+tap HOME
+wait 1000
+tap HOME
+wait 1000
 expect page 42
-expect se_rate 64
+tap SEL
+wait 300
+tap SEL
+wait 300
+tap SEL
+wait 300
+tap SEL
+wait 300
+tap SEL
+wait 300
+tap SEL
+wait 300
+said ECHO VOICE
+expect se_voice3 64
 press REC
 wait 50
 tap OCT-
@@ -27,27 +40,22 @@ wait 50
 release REC
 wait 50
 said MOTION RECORDING
-wait 500
-turn K1 -30
-wait 1000
+wait 300
+spin K1 -16
+wait 30
+said WOW DEPTH x0.75
+expect se_voice3 48
+wait 2500
 press REC
 wait 50
 tap OCT-
 wait 50
 release REC
 wait 50
-expect mo_n >1
-# played back: the hand's turn undone a bar on
-turn K1 30
-wait 4400
-expect se_rate <50
-press REC
-wait 50
-tap OCT+
-wait 50
-release REC
-wait 50
-said ECHO MOTION CLEARED
-expect mo_n 0
-expect se_rate >60
-midi 80 3C 00
+said MOTION
+# the hand back to the middle; the loop, passing its move, sets it again
+spin K1 16
+wait 30
+expect se_voice3 64
+wait 7000
+expect se_voice3 48
