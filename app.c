@@ -1819,6 +1819,12 @@ static void c2_job(uint32_t n)
 static volatile uint8_t ovl;                 /* trimming (the organ's wheels capped) */
 static volatile uint32_t ovl_trims;          /* its trims since the start (the CPU1 readout's) */
 static float ovl_p, ovl_w;                   /* the last block's whole share; the first core's wait for the second */
+static volatile uint32_t ovl_mirror_at;      /* the screen mirror last lost a part (app_redraw: a viewer watching a
+                                              * busy screen; 0: never) */
+#define OVL_SOFT_MIRROR 0.80f                /* (meanwhile: the screen's and USB's interrupts cut into the render as it
+                                              * streams, unseen by ovl_p: dropouts at 96-98 % measured, a HOME switched
+                                              * with a viewer on) */
+#define OVL_MIRROR_MS 3000u
 #ifdef PLAT_HOST
 static float ovl_test;                       /* (the tests': added to the last block's share, an overload made) */
 #endif
@@ -1837,7 +1843,8 @@ static void ovl_look(uint32_t n)             /* the render's, each block's start
     est += ovl_test;
 #endif
     age = rmi.age;
-    if (est > OVL_SOFT) {
+    const float soft = ovl_mirror_at && plat_ms() - ovl_mirror_at < OVL_MIRROR_MS ? OVL_SOFT_MIRROR : OVL_SOFT;
+    if (est > soft) {
         const uint32_t par = ovl_w > 0.02f ? 1u : 0u;   /* (the slower core's half) */
         uint32_t k = 1u + (uint32_t)((est - OVL_SOFT) / OVL_KV);   /* (far over: more at once, 3 at most) */
         ok_n = 0;
@@ -6991,6 +6998,11 @@ static void input(void)
                     q[0] = WC[k], q[1] = 0;
                     int_text((int32_t)v, q + 1);
                     text_cat(q, " ");
+                }
+                {                            /* (and the dropouts since the start: "x") */
+                    char *const q3 = w[3] + __builtin_strlen(w[3]);
+                    q3[0] = 'x';
+                    int_text((int32_t)plat_xruns(), q3 + 1);
                 }
                 app_say(w[0], w[1]);
                 app_say(w[2], w[3]);
@@ -12340,6 +12352,7 @@ void app_redraw(void)                        /* (APP_REDRAW: the screen mirror l
                                               * header, panel and keys, at the next frame, a second apart at most) */
 {
     static uint32_t at;
+    ovl_mirror_at = plat_ms() | 1u;          /* (a viewer watching, the screen streaming: the guard's room the more) */
     if (plat_ms() - at < MIRROR_REDRAW_MS)
         return;
     at = plat_ms();
