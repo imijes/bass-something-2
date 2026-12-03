@@ -35,6 +35,7 @@
 typedef struct {
     uint8_t key;                             /* 0..RMI_NK-1, or RMI_NK: free */
     uint8_t held;                            /* its key down (or the sustain pedal holding it) */
+    uint8_t fast;                            /* trimmed by the overload's guard: let go fast (rmi_trim) */
     uint32_t ph, inc;                        /* its cycle's phase and step, a whole cycle 2^32 */
     uint32_t t, age;                         /* samples since its key went down; its order among the voices */
     float rel;                               /* 1 while held, then falling */
@@ -84,23 +85,25 @@ static float rmi_env(const rmi_key_t *e, uint32_t t)
 }
 
 /* a key (MIDI note) down at vel (0: up), from MIDI in or the keys (audio interrupt) */
-static uint8_t rmi_cap = RMI_NV;             /* the voices it may sound at most (an overload's: rmi_limit) */
-static void rmi_limit(uint32_t cap)          /* an overload's cap: past it, the oldest let go (their release) */
+#define RMI_FAST 0.93f                       /* a voice trimmed by the overload's guard (rmi_trim): its level's step a
+                                              * sample, -40 dB in a block, then free */
+static int rmi_trim(uint32_t par)            /* the overload's guard's: the quietest voice of the half par (0 the first
+                                              * core's even ones, 1 the second's odd), not started this block, faded
+                                              * out fast; 0: none to trim */
 {
-    uint32_t i, n;
-    rmi_cap = (uint8_t)(cap > RMI_NV ? RMI_NV : cap);
-    for (;;) {
-        rmi_voice_t *o = 0;
-        for (n = 0, i = 0; i < RMI_NV; i++)
-            if (rmi.v[i].key != RMI_NK && rmi.v[i].held) {
-                n++;
-                if (!o || rmi.v[i].age < o->age)
-                    o = &rmi.v[i];
-            }
-        if (n <= rmi_cap || !o)
-            return;
-        o->held = 0;
+    rmi_voice_t *q = 0;
+    float ql = 0.0f;
+    uint32_t i;
+    for (i = par; i < RMI_NV; i += 2u) {
+        rmi_voice_t *v = &rmi.v[i];
+        const float l = (v->g[0] + v->g[1] + v->g[2]) * v->rel;
+        if (v->key != RMI_NK && !v->fast && v->t >= APP_BLOCK && (!q || l < ql))
+            q = v, ql = l;
     }
+    if (!q)
+        return 0;
+    q->held = 0, q->fast = 1;
+    return 1;
 }
 static void rmi_note(uint32_t note, uint32_t vel)
 {
@@ -123,14 +126,9 @@ static void rmi_note(uint32_t note, uint32_t vel)
     for (i = 0; i < RMI_NV && !v; i++)       /* its own voice again, else a free one, else the oldest */
         if (rmi.v[i].key == k)
             v = &rmi.v[i];
-    {                                        /* (an overload's cap: no free voice past it, the oldest instead) */
-        uint32_t n = 0;
-        for (i = 0; i < RMI_NV; i++)
-            n += rmi.v[i].key != RMI_NK;
-        for (i = 0; i < RMI_NV && !v && n < rmi_cap; i++)
-            if (rmi.v[i].key == RMI_NK)
-                v = &rmi.v[i];
-    }
+    for (i = 0; i < RMI_NV && !v; i++)       /* (else a free one) */
+        if (rmi.v[i].key == RMI_NK)
+            v = &rmi.v[i];
     if (!v) {
         v = &rmi.v[0];
         for (i = 1; i < RMI_NV; i++)
@@ -139,6 +137,7 @@ static void rmi_note(uint32_t note, uint32_t vel)
     }
     v->key = (uint8_t)k;
     v->held = 1;
+    v->fast = 0;
     v->ph = 0;
     v->inc = (uint32_t)(fm_exp2f(((float)note - 69.0f) * (1.0f / 12.0f)) * 440.0f * (4294967296.0f / BS2_RATE));
     v->t = 0;
@@ -263,8 +262,8 @@ static VOICE_IN float rmi_voices(uint32_t i0, float *lu, uint32_t *woke, int acc
         v->g[2] += v->dg[2];
         v->ph += v->inc;
         v->t++;
-        if (!v->held) {                      /* (let go: falling) */
-            v->rel *= RMI_REL;
+        if (!v->held) {                      /* (let go: falling; trimmed, fast) */
+            v->rel *= v->fast ? RMI_FAST : RMI_REL;
             if (v->rel < 1e-4f)
                 v->key = RMI_NK;
         }

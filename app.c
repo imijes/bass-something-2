@@ -1797,45 +1797,60 @@ static void c2_job(uint32_t n)
     c2_t2 = plat_ticks24();
 #endif
 }
-/* the overload's guard: the second core's job past OVL_HI of a block, or the first core's render so far (its
- * own work and its wait for the second's) past OVL_HI0 (lower: the first has more to do around the render; not
- * plat_xruns, which a flash write counts too), and the voices are capped a level further (0..3: the RMI's 8, 6, 5, 4; the B3's wheels all, 40, 28, 18), the quietest or oldest
- * going (each its release); under OVL_LO for OVL_BACK_MS, a level back. Its first said (ovl_said: the main loop) */
-#define OVL_HI 0.88f
-#define OVL_HI0 0.85f                        /* (the first core: dropouts from about 0.88; its render now 0.73-0.80 at work,
-                                              * MIX HOME and all: 0.80 tripped it, a song in) */
-#define OVL_LO 0.78f                         /* (a level back: under it on both a while; 0.60 never came, the cap kept for
-                                              * good) */
-#define OVL_BACK_MS 2000u
-static volatile uint8_t ovl, ovl_said;       /* the level; 1: say it */
-static void ovl_step(float p2, float p0, uint32_t n)   /* the render's, each block: each core's share of it */
+/* the overload's guard, looking ahead: the whole render's share of the last block (the first core's, its wait for the
+ * second's and the mix after it: ovl_p, app_render's end) and what this block adds (each piano voice started since,
+ * its measured share), at the block's start, the notes all set, before the job. Past OVL_SOFT the quietest piano voice
+ * of the slower core's half fades out in a block (rmi_trim: the second core the slower, its odd ones, else the even
+ * ones), or, none there, the organ's quietest wheels go (b3_cap, by OVL_WSTEP): a block at a time, so the worst never
+ * comes. Under OVL_EASE for OVL_BACK_MS, the organ's wheels back a step. Its first trim said (ovl_said: the main
+ * loop) */
+#define OVL_SOFT 0.88f                       /* (the whole render: dropouts measured from about 0.95, interrupts and all) */
+#define OVL_EASE 0.76f
+#define OVL_KV 0.024f                        /* a piano voice's share of a block (measured: 2.38 %) */
+#define OVL_WSTEP 4u                         /* (the organ's wheels a trim) */
+#define OVL_BACK_MS 250u                     /* (calm this long: the organ's wheels a step back, OVL_WBACK; all back, done) */
+#define OVL_WBACK 12u
+static volatile uint8_t ovl, ovl_said;       /* trimming (the organ's wheels capped); 1: say it */
+static float ovl_p, ovl_w;                   /* the last block's whole share; the first core's wait for the second */
+#ifdef PLAT_HOST
+static float ovl_test;                       /* (the tests': added to the last block's share, an overload made) */
+#endif
+static void ovl_look(uint32_t n)             /* the render's, each block's start */
 {
-    static const uint8_t RMI_CAPS[4] = {8, 6, 5, 4};
+    static uint32_t age, ok_n;
 #if BS2_B3
-    static const uint8_t B3_CAPS[4] = {91, 40, 28, 18};
+    static uint32_t wcap = 91u;
 #endif
-    static uint32_t ok_n, wait_n;
-    uint32_t lv = ovl;
-    if (wait_n)                              /* (a level's effect settling: none further yet, about 50 ms) */
-        wait_n -= n < wait_n ? n : wait_n;
-    if ((p2 > OVL_HI || p0 > OVL_HI0) && lv < 3u && !wait_n) {
-        lv++;
+    const uint32_t nv = rmi.age - age;       /* (the piano's voices started since the last look) */
+    float est = ovl_p + (float)(nv < 8u ? nv : 8u) * OVL_KV;
+#ifdef PLAT_HOST
+    est += ovl_test;
+#endif
+    age = rmi.age;
+    if (est > OVL_SOFT) {
+        const uint32_t par = ovl_w > 0.02f ? 1u : 0u;   /* (the slower core's half) */
         ok_n = 0;
-        wait_n = (uint32_t)(0.05f * BS2_RATE);
-        if (lv == 1u)
-            ovl_said = 1;
-    } else if (p2 < OVL_LO && p0 < OVL_LO && lv && (ok_n += n) >= (uint32_t)(OVL_BACK_MS * BS2_RATE / 1000.0f)) {
-        lv--;
-        ok_n = 0;
-    } else if (p2 >= OVL_LO || p0 >= OVL_LO)
-        ok_n = 0;
-    if (lv != ovl) {
-        ovl = (uint8_t)lv;
-        rmi_limit(RMI_CAPS[lv]);
+        if (!rmi_trim(par) && !rmi_trim(par ^ 1u)) {
 #if BS2_B3
-        b3_cap(B3_CAPS[lv]);
+            const uint32_t w = b3_nact();    /* (under what it sounds now, not under its cap: none sounding, none cut) */
+            if (w > 18u + OVL_WSTEP && w - OVL_WSTEP < wcap) {
+                wcap = w - OVL_WSTEP;
+                b3_cap(wcap);
+            }
 #endif
-    }
+        }
+        if (!ovl)
+            ovl = 1, ovl_said = 1;
+    } else if (est < OVL_EASE && ovl && (ok_n += n) >= (uint32_t)(OVL_BACK_MS * BS2_RATE / 1000.0f)) {
+        ok_n = 0;
+#if BS2_B3
+        wcap = wcap + OVL_WBACK < 91u ? wcap + OVL_WBACK : 91u;
+        b3_cap(wcap);
+        if (wcap >= 91u)
+#endif
+            ovl = 0;
+    } else if (est >= OVL_EASE)
+        ok_n = 0;
 }
 /* a step's samples of the bass's voice (the render's): its chain, the oscillators to the VCA limiter, into out
  * (before the scope and the volumes). In RAM (the first core's audio path, out of the flash cache's way: the chain
@@ -1984,6 +1999,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #if BS2_B3
     organ_block();                           /* (the organ's sound and its Leslie's speed, before its job) */
 #endif
+    ovl_look(n);                             /* (the overload's guard: this block's load ahead, the notes all set) */
 #if PROF_TIMING
     const uint32_t t_job = plat_ticks24();
 #endif
@@ -2145,8 +2161,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #endif
         }
     }
+    const uint32_t t_w0 = plat_ticks24();    /* (the wait's: the guard's ovl_w) */
 #if PROF_TIMING
-    const uint32_t t_wait = plat_ticks24();
+    const uint32_t t_wait = t_w0;
 #endif
     if (c2 && plat_cpu2_wait() != 0)         /* (given up: the job dropped, so here) */
         c2_job(n), c2 = 0;
@@ -2158,8 +2175,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     cpu2_q12 = c2 ? (cpu2_q12 * 15u + (uint32_t)((float)c2_ticks * 4096.0f * BS2_RATE
                                              / ((float)n * (float)PLAT_TICKS_PER_US * 1e6f)) + 8u) / 16u
                   : 0u;                      /* (the second core's load, smoothed as the platform's: about 16 blocks) */
-    ovl_step(c2 ? (float)c2_ticks * BS2_RATE / ((float)n * (float)PLAT_TICKS_PER_US * 1e6f) : 0.0f,
-             (float)((plat_ticks24() - t_in) & 0xFFFFFFu) * BS2_RATE / ((float)n * (float)PLAT_TICKS_PER_US * 1e6f), n);
+    ovl_w = (float)((plat_ticks24() - t_w0) & 0xFFFFFFu) * BS2_RATE / ((float)n * (float)PLAT_TICKS_PER_US * 1e6f);
     {                                        /* the RMI: as the drums, after the bass's chain, under its own volume (MASTER
                                               * across the block as it went); then the FX bus's returns (the last
                                               * block's: fx_take), on the master */
@@ -2272,6 +2288,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         memcpy(se_k, ska, sizeof se_k);
         memcpy(room_k, rka, sizeof room_k);
     }
+    ovl_p = (float)((plat_ticks24() - t_in) & 0xFFFFFFu) * BS2_RATE / ((float)n * (float)PLAT_TICKS_PER_US * 1e6f);   /* (the
+                                              * whole render's share, the mix and all: the guard's, next block) */
 #if PROF_TIMING
     {
         const uint32_t t_end = plat_ticks24();
@@ -6919,7 +6937,7 @@ static void input(void)
     }
     if (ovl_said) {                          /* the overload's guard: its first cut said */
         ovl_said = 0;
-        app_say("OVERLOAD", "VOICES CUT");
+        app_say("OVERLOAD", "QUIETEST NOTES TRIMMED");
     }
 #if PROF_TIMING
     {                                        /* the render's parts, every 2 s: "P B W F" the first core's, "R O X" the
@@ -12884,6 +12902,12 @@ int app_expect(const char *what, int *got)
             *got = text_w(&FONT_XS, SPLASH_LINES[i]) > *got ? text_w(&FONT_XS, SPLASH_LINES[i]) : *got;
     } else if (!strcmp(what, "mix_lvl0"))
         *got = set.mix_lvl[0];
+    else if (!strcmp(what, "ovl"))           /* (the overload's guard trimming) */
+        *got = ovl;
+#if BS2_B3
+    else if (!strcmp(what, "b3_nact"))       /* (the organ's wheels sounding) */
+        *got = (int32_t)b3_nact();
+#endif
     else if (!strcmp(what, "rmi_nv")) {      /* (the RMI's voices sounding now) */
         uint32_t k, c = 0;
         for (k = 0; k < RMI_NV; k++)
@@ -13107,6 +13131,11 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
     FILE *fp;
     size_t n;
     (void)b, (void)c, (void)d;
+    if (!strcmp(cmd, "ovl_test")) {          /* ovl_test PERCENT: added to each block's measured load (0: off) */
+        ovl_test = (float)atoi(a) * 0.01f;
+        printf("ok\n");
+        return 1;
+    }
     if (!strcmp(cmd, "dt_dump")) {           /* the pattern shown: its settings and hits */
         const dq_pat_t *p = &dqm.pat[ui.dt_pat];
         uint32_t i;
