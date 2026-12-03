@@ -2276,7 +2276,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     {
         const uint32_t t_end = plat_ticks24();
         prof_add(0, (t_job - t_in) & 0xFFFFFFu, n), prof_add(1, (t_wait - t_job) & 0xFFFFFFu, n);
-        prof_add(2, (t_back - t_wait) & 0xFFFFFFu, n), prof_add(3, (t_end - t_back) & 0xFFFFFFu, n);
+        prof_add(2, (t_back0 - t_wait) & 0xFFFFFFu, n), prof_add(3, (t_end - t_back) & 0xFFFFFFu, n);   /* (W the wait
+                                              * alone: t_back has the mix's added by now, M apart, for F's sake) */
         prof_add(4, prof_c2[0], n), prof_add(5, prof_c2[1], n), prof_add(6, prof_c2[2], n);
         for (uint32_t k = 0; k < 5u; k++)
             prof_add(7u + k, pv[k], n);
