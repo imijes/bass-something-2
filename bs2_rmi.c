@@ -16,6 +16,12 @@
 #define RMI_FADE 1.25f                       /* the fade after the body, against the recording's (the room the rest) */
 #define RMI_SEND 0.5f                        /* into the room */
 #define RMI_REL 0.9993f                      /* a key let go: its level's step a sample (about 60 ms to -40 dB) */
+#ifndef RMI_FREE
+#define RMI_FREE 3.2e-4f                     /* a voice freed once its level (its layers' envelopes, its release) is under
+                                              * this, 70 dB under a full note's: unheard under anything else playing, its
+                                              * cost (the most of a voice's, all its life) gone with it (was 1e-5: -100
+                                              * dB, a pedalled note's tail costing seconds after it went quiet) */
+#endif
 #define RMI_XF 0.3f                          /* the harpsichord's crossfade, s from its peak */
 #define RMI_PP 0.2f                          /* a PP tablet's level against its stop's (pianissimo: the manual's "the
                                               * same but softer", its path's resistor; not measurable here: -14 dB, by
@@ -35,6 +41,11 @@ typedef struct {
     float vg;                                /* its level by its key's touch (RMI_VEL) */
     float g[3], dg[3];                       /* this block's level for the piano's, the harpsichord's and the lute's
                                               * (the harpsichord's cycles, low-passed after) layers, its step */
+    uint32_t psh, pmask, pn1, hsh, hmask, hn1;   /* its cycles' reading, the block's (rmi_block): the phase's top bits
+                                              * their sample (ph >> sh), the next 24 - log2 n their fraction (mask), as a
+                                              * float; n - 1, the next sample's wrap */
+    float pscl, hscl, hpk;                   /* (the fraction's scale; the harpsichord's crossfade's start, s) */
+    const int8_t *pd, *hd0, *hd1;            /* (its band's cycles) */
 } rmi_voice_t;
 static struct {
     rmi_voice_t v[RMI_NV];
@@ -191,49 +202,55 @@ static void rmi_block(void)
             to[s] = gv[s] > 0.0f ? gv[s] * v->vg * rmi_env(e, v->t + APP_BLOCK) : 0.0f;
             v->dg[s] = (to[s] - v->g[s]) * (1.0f / APP_BLOCK);
         }
-        if (to[0] + to[1] + to[2] < 1e-5f && v->g[0] + v->g[1] + v->g[2] < 1e-5f)   /* (gone quiet: free) */
+        if (fm_maxf(to[0] + to[1] + to[2], v->g[0] + v->g[1] + v->g[2]) * v->rel < RMI_FREE)   /* (gone quiet: free) */
             v->key = RMI_NK;
+        else {                               /* its cycles' reading for the block (the band's: its tables, a power of 2
+                                              * long): the sample by a shift, the fraction's bits a float, exactly as
+                                              * (ph >> 8) * n / 2^24 has them, with no divide, one conversion */
+            const uint32_t b = rmi_band(v->key), lp = (uint32_t)__builtin_ctz(RMI_PIANO[b].n),
+                           lh = (uint32_t)__builtin_ctz(RMI_HARPSI[b].n);
+            v->psh = 32u - lp, v->pmask = (1u << (24u - lp)) - 1u, v->pscl = 1.0f / (float)(1u << (24u - lp));
+            v->hsh = 32u - lh, v->hmask = (1u << (24u - lh)) - 1u, v->hscl = 1.0f / (float)(1u << (24u - lh));
+            v->pn1 = RMI_PIANO[b].n - 1u, v->hn1 = RMI_HARPSI[b].n - 1u;
+            v->pd = RMI_PIANO[b].d[0], v->hd0 = RMI_HARPSI[b].d[0], v->hd1 = RMI_HARPSI[b].d[1];
+            v->hpk = 0.01f * (float)RMI_K_HARPSI[v->key].peak;
+        }
     }
 }
 
 /* the instrument's next sample at level 1 (rmi_job's: it touches nothing else of the render's, so it could run on
  * either core: its room send and the FX bus's wake are the render's, from its sample and *woke) */
-static VOICE_IN float rmi_voices(uint32_t i0, float *lu, uint32_t *woke)   /* the voices i0, i0 + 2, ..: their sum
-                                              * (*lu their lute layer's), before the shared filters (rmi_post) */
+static VOICE_IN float rmi_voices(uint32_t i0, float *lu, uint32_t *woke, int acc)   /* the voices i0, i0 + 2, ..:
+                                              * their sum (*lu their lute layer's), before the shared filters (rmi_post);
+                                              * acc: ACCENTER's thump on (the block's) */
 {
     float s = 0.0f, lute = 0.0f;
     uint32_t i;
     for (i = i0; i < RMI_NV; i += 2u) {
         rmi_voice_t *v = &rmi.v[i];
-        const uint32_t b = rmi_band(v->key);
         float o = 0.0f;
         if (v->key == RMI_NK)
             continue;
         *woke = 1;
         if (v->g[0] > 0.0f || v->dg[0] > 0.0f) {   /* the piano: its band's cycle */
-            const uint32_t n = RMI_PIANO[b].n;
-            const float p = (float)(v->ph >> 8) * ((float)n * (1.0f / 16777216.0f));
-            const uint32_t j = (uint32_t)p;
-            const float f = p - (float)j;
-            const int8_t *d = RMI_PIANO[b].d[0];
-            o += v->g[0] * ((float)d[j & (n - 1u)] * (1.0f - f) + (float)d[(j + 1u) & (n - 1u)] * f);
+            const uint32_t j = v->ph >> v->psh;
+            const float f = (float)((v->ph >> 8) & v->pmask) * v->pscl;
+            const int8_t *d = v->pd;
+            o += v->g[0] * ((float)d[j] * (1.0f - f) + (float)d[(j + 1u) & v->pn1] * f);
         }
         if (v->g[1] > 0.0f || v->dg[1] > 0.0f || v->g[2] > 0.0f || v->dg[2] > 0.0f) {   /* the harpsichord: its two,
                                               * crossfaded from its peak on (the lute's layer too, low-passed after) */
-            const uint32_t n = RMI_HARPSI[b].n;
-            const float p = (float)(v->ph >> 8) * ((float)n * (1.0f / 16777216.0f));
-            const uint32_t j = (uint32_t)p, j1 = (j + 1u) & (n - 1u);
-            const float f = p - (float)j;
-            const float w = vm_clampf(((float)v->t * (1.0f / BS2_RATE) - 0.01f * (float)RMI_K_HARPSI[v->key].peak)
-                                      * (1.0f / RMI_XF), 0.0f, 1.0f);
-            const int8_t *d0 = RMI_HARPSI[b].d[0], *d1 = RMI_HARPSI[b].d[1];
-            const float a = (float)d0[j & (n - 1u)] * (1.0f - f) + (float)d0[j1] * f;
-            const float c = (float)d1[j & (n - 1u)] * (1.0f - f) + (float)d1[j1] * f;
+            const uint32_t j = v->ph >> v->hsh, j1 = (j + 1u) & v->hn1;
+            const float f = (float)((v->ph >> 8) & v->hmask) * v->hscl;
+            const float w = vm_clampf(((float)v->t * (1.0f / BS2_RATE) - v->hpk) * (1.0f / RMI_XF), 0.0f, 1.0f);
+            const int8_t *d0 = v->hd0, *d1 = v->hd1;
+            const float a = (float)d0[j] * (1.0f - f) + (float)d0[j1] * f;
+            const float c = (float)d1[j] * (1.0f - f) + (float)d1[j1] * f;
             o += v->g[1] * (a + (c - a) * w);
             lute += v->g[2] * v->rel * (a + (c - a) * w);
         }
-        if (set.rmi_accent && set.rmi_tabs & (1u << RT_HARPSI | 1u << RT_HARPSI_PP | 1u << RT_LUTE)) {   /* ACCENTER: its
-                                              * thump, under the harpsichord or the lute, at the note's start */
+        if (acc) {                           /* ACCENTER: its thump, under the harpsichord or the lute, at the note's
+                                              * start */
             const uint32_t lo = v->key + RMI_LO <= 46u ? 0u : 1u, j = v->t >> 3;
             if (j + 1u < RMI_ACC[lo].n) {
                 const float f = (float)(v->t & 7u) * 0.125f;
@@ -281,8 +298,9 @@ static PLAT_RAM_CODE __attribute__((flatten)) void rmi_job(uint32_t n, uint32_t 
 {
     uint32_t i, w = 0;
     float *const sb = rmi_part[h][0], *const lb = rmi_part[h][1];
+    const int acc = set.rmi_accent && (set.rmi_tabs & (1u << RT_HARPSI | 1u << RT_HARPSI_PP | 1u << RT_LUTE));
     for (i = 0; i < n; i++)
-        sb[i] = rmi_voices(h, &lb[i], &w);
+        sb[i] = rmi_voices(h, &lb[i], &w, acc);
     rmi_wk[h] = w;
 }
 static void rmi_mix(uint32_t n)              /* the two halves together, through the shared filters (both done) */

@@ -12884,7 +12884,12 @@ int app_expect(const char *what, int *got)
             *got = text_w(&FONT_XS, SPLASH_LINES[i]) > *got ? text_w(&FONT_XS, SPLASH_LINES[i]) : *got;
     } else if (!strcmp(what, "mix_lvl0"))
         *got = set.mix_lvl[0];
-    else if (!strcmp(what, "duck_bass"))     /* (the bass's gain under the kick's duck, in 1/1000) */
+    else if (!strcmp(what, "rmi_nv")) {      /* (the RMI's voices sounding now) */
+        uint32_t k, c = 0;
+        for (k = 0; k < RMI_NV; k++)
+            c += rmi.v[k].key != RMI_NK;
+        *got = (int32_t)c;
+    } else if (!strcmp(what, "duck_bass"))     /* (the bass's gain under the kick's duck, in 1/1000) */
         *got = (int32_t)(dk_g[MX_BASS] * 1000.0f + 0.5f);
     else if (!strcmp(what, "duck_piano"))
         *got = (int32_t)(dk_g[MX_PIANO] * 1000.0f + 0.5f);
