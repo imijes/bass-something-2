@@ -22,6 +22,8 @@ usb_audio_channels = 8         # the USB audio input: the master on 1 and 2, the
 usb_midi_last = true           # MIDI after the audio streaming interfaces (felucca-bsp FELUCCA_UAC_MIDI_LAST, the
                                # default): macOS 13-15 show the FM-1 as an audio device beside its MIDI
 backup = true                  # backup and restore over USB (device/backup.c, tools/fm1_backup.py, web/backup)
+mirror = true                  # the screen and panel mirrored over USB-MIDI (device/mirror.c: web/mirror, FM-1 Live on an
+                               # iPhone): off until a host asks, costing nothing but a test in the screen's and panel's calls
 backup_ext = "bs2"             # (the site's backup page: its files, what they hold)
 backup_holds = "the patches, the sequences, the drums' patterns and songs, the RND seeds and the settings"
 authors = ["John Brown"]       # the .rfm1's manifest (tools/build.py bs2 --rfm1: RemoteFM1 for iOS)

@@ -298,3 +298,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-02 | 113a54d+ | the overload's guard looks ahead: the whole render's share plus the piano's new voices; past 88 % the quietest piano voice of the slower core fades in a block, else the organ's quietest wheels | 519,428 | -24 | 62,136 | 62,312 | +0 | 35,992 | 312,728 |
 | 2026-12-02 | 3e6bd0b+ | the guard sees the organ's chords coming (the struck keys' drawbars out), trims up to 3 at once far over; the CPU readout short (C0/C1) with a count shown | 519,940 | +512 | 61,624 | 62,312 | +0 | 35,992 | 312,728 |
 | 2026-12-02 | 5044a67+ | ECHO VOICE's seven knobs motion-recorded (the echo's lanes 11-17) | 519,972 | +32 | 61,592 | 62,392 | +80 | 35,912 | 312,728 |
+| 2026-12-02 | 0d4fc33+ | screen mirroring on (mirror = true: FM-1 Live, web/mirror) | 524,740 | +4,768 | 56,824 | 68,264 | +5,872 | 30,040 | 322,528 |
