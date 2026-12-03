@@ -1821,9 +1821,10 @@ static volatile uint32_t ovl_trims;          /* its trims since the start (the C
 static float ovl_p, ovl_w;                   /* the last block's whole share; the first core's wait for the second */
 static volatile uint32_t ovl_mirror_at;      /* the screen mirror last lost a part (app_redraw: a viewer watching a
                                               * busy screen; 0: never) */
-#define OVL_SOFT_MIRROR 0.76f                /* (meanwhile: the screen's and USB's interrupts cut into the render as it
-                                              * streams, unseen by ovl_p: dropouts at 96-98 % measured, a HOME switched
-                                              * with a viewer on; 0.80 still let a few through with FM-1 Live) */
+#define OVL_SOFT_MIRROR 0.84f                /* (meanwhile a little lower: the screen's and USB's interrupts cut into the
+                                              * render as it streams, unseen by ovl_p; lower still trimmed every block (the
+                                              * song's own load 80-90 %) yet dropouts came: they're the interrupts' delay,
+                                              * not the render's length, so no lower than the song's load) */
 #define OVL_MIRROR_MS 10000u                 /* (a viewer seen this recently: the animations slower too, mirroring()) */
 static int mirroring(void) { return ovl_mirror_at && plat_ms() - ovl_mirror_at < OVL_MIRROR_MS; }
 #define ANIM_MS(m) ((m) ? 100u : 33u)       /* the HOMEs' animations' frame (the scope, the piano's bars, the echo's
