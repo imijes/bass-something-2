@@ -472,6 +472,7 @@ void b3_noise(uint32_t thud, uint32_t floor, uint32_t rotor, uint32_t mech)
     b3.n_rotor = (float)rotor * (1.0f / 127.0f), b3.n_mech = (float)mech * (1.0f / 127.0f);
     b3.awake = 1;                            /* (the floor and the wind heard from now) */
 }
+uint32_t b3_nact(void) { return b3.nact; }   /* the wheels sounding or ramping, as the last step left them */
 void b3_cap(uint32_t n)                      /* the wheels it may sound at most (an overload's: the quietest go first) */
 {
     n = n > B3_NT ? B3_NT : n;

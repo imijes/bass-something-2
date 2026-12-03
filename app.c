@@ -739,9 +739,12 @@ static uint32_t prof_sum[19], prof_pk[19], prof_nb;   /* (and the first core's B
                                               * chain (a), the drums and the mix after it (d)) */
 #define PROF_V(k) do { const uint32_t t_ = plat_ticks24(); pv[k] += (t_ - pt) & 0xFFFFFFu, pt = t_; } while (0)
 static volatile uint32_t prof_c2[3];         /* (the job's parts' ticks, the second core's: read after it) */
+static uint32_t prof_cur[19], prof_wst[24];  /* (this block's parts; the worst block's of the 2 s: its parts, the RMI's
+                                              * voices sounding, the organ's wheels) */
 static void prof_add(uint32_t k, uint32_t ticks, uint32_t n)
 {
     const uint32_t p = ticks * 100u / (n * PLAT_TICKS_PER_US * 1000000u / 44100u);
+    prof_cur[k] = p;
     prof_sum[k] += p;
     prof_pk[k] = p > prof_pk[k] ? p : prof_pk[k];
 }
@@ -1761,10 +1764,14 @@ static inline int16_t usb_s16(float s)       /* a sample, the master's scale, as
 {
     return (int16_t)fm_clampf(s * (1.0f / 256.0f), -32768.0f, 32767.0f);
 }
-/* the second core's job: the organ's block; the RMI's block and the FX bus's returns for the last block's sends
- * (rmi_job, fx_job) on the first, beside it (the organ the heaviest: the FX bus with it on the second, the first
- * waited a third of its block) */
+/* the second core's job: the organ's block and the RMI's (rmi_job: its notes all set before the job, at the block's
+ * start: the keys' queue, MIDI, the parts, ROUTE); the FX bus's returns for the last block's sends (fx_job) on the
+ * first, beside it (the organ the heaviest: the FX bus with it on the second, the first waited a third of its block;
+ * the RMI on the first, its voices stacked on the busier core: its worst blocks over 100 %, measured) */
 static volatile uint32_t c2_ticks;           /* how long it took (plat_ticks24's): the second core's load */
+#if PROF_TIMING
+static volatile uint32_t c2_t0, c2_t2;       /* (the profiler's: when the job started and ended, the first core's clock) */
+#endif
 #if BS2_B3
 static float b3_mid[APP_BLOCK] PLAT_POOL, b3_side[APP_BLOCK] PLAT_POOL;   /* the organ's block: its middle, its
                                               * stereo sides (its Leslie's two microphones: left plus, right minus) */
@@ -1773,12 +1780,21 @@ static volatile uint32_t b3_on;              /* it sounded in the last block (so
 static void c2_job(uint32_t n)
 {
     const uint32_t t0 = plat_ticks24();
+#if PROF_TIMING
+    c2_t0 = t0;
+#endif
 #if BS2_B3
     b3_on = PLAT_FAR(b3_job)(b3_mid, b3_side, n);   /* (in RAM: through a far pointer) */
 #endif
+#if PROF_TIMING
+    const uint32_t t1 = plat_ticks24();
+    prof_c2[1] = (t1 - t0) & 0xFFFFFFu;
+#endif
+    PLAT_FAR(rmi_job)(n, 1u);                /* (the RMI's odd voices; in RAM) */
     c2_ticks = plat_ticks24() - t0;
 #if PROF_TIMING
-    prof_c2[1] = c2_ticks & 0xFFFFFFu;
+    prof_c2[0] = (plat_ticks24() - t1) & 0xFFFFFFu;
+    c2_t2 = plat_ticks24();
 #endif
 }
 /* the overload's guard: the second core's job past OVL_HI of a block, or the first core's render so far (its
@@ -1971,15 +1987,12 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #if PROF_TIMING
     const uint32_t t_job = plat_ticks24();
 #endif
-    if (!(plat_cpu2_on() && plat_cpu2_run(c2_job, n)))   /* the organ's block and the FX bus's: the second core's
-                                              * while the RMI, the bass and the drums are made here, else first, here */
+    if (!(plat_cpu2_on() && plat_cpu2_run(c2_job, n)))   /* the organ's block and the RMI's: the second core's
+                                              * while the FX bus, the bass and the drums are made here, else first, here */
         c2_job(n), c2 = 0;
+    PLAT_FAR(rmi_job)(n, 0u);                /* (the RMI's even voices, beside the second core's odd ones: the piano's
+                                              * load halved between the cores; rmi_mix after the wait) */
 #if PROF_TIMING
-    const uint32_t t_rmi = plat_ticks24();
-#endif
-    PLAT_FAR(rmi_job)(n);                    /* (the RMI's block, beside the second core's; in RAM) */
-#if PROF_TIMING
-    prof_c2[0] = (plat_ticks24() - t_rmi) & 0xFFFFFFu;
     const uint32_t t_fx = plat_ticks24();
 #endif
     PLAT_FAR(fx_job)();                      /* (the FX bus's: the last block's sends, beside the organ; in RAM) */
@@ -2137,8 +2150,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #endif
     if (c2 && plat_cpu2_wait() != 0)         /* (given up: the job dropped, so here) */
         c2_job(n), c2 = 0;
+    rmi_mix(n);                              /* (the RMI's two halves, both done) */
 #if PROF_TIMING
     uint32_t t_back = plat_ticks24();
+    const uint32_t t_back0 = t_back;         /* (the wait's end: the second core's lag after its job, the profiler's) */
 #endif
     cpu2_q12 = c2 ? (cpu2_q12 * 15u + (uint32_t)((float)c2_ticks * 4096.0f * BS2_RATE
                                              / ((float)n * (float)PLAT_TICKS_PER_US * 1e6f)) + 8u) / 16u
@@ -2267,6 +2282,25 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             prof_add(7u + k, pv[k], n);
         for (uint32_t k = 0; k < 6u; k++)
             prof_add(12u + k, prof2[k], n), prof2[k] = 0;
+        {                                    /* (the worst block: the first core's whole, P B W F and the mix) */
+            const uint32_t tot = prof_cur[0] + prof_cur[1] + prof_cur[2] + prof_cur[3] + prof_cur[18];
+            uint32_t nv = 0, k;
+            if (tot >= prof_wst[0]) {        /* ([0] the whole, [1 + k] part k, [20] the RMI's voices, [21] the wheels,
+                                              * [22] the second core's start after the hand-over, [23] the first's
+                                              * wait past the job's end, % of the block) */
+                const uint32_t blk = n * PLAT_TICKS_PER_US * 1000000u / 44100u;
+                prof_wst[22] = c2 ? ((c2_t0 - t_job) & 0xFFFFFFu) * 100u / blk : 0u;
+                prof_wst[23] = c2 ? ((t_back0 - c2_t2) & 0xFFFFFFu) * 100u / blk : 0u;
+                for (k = 0; k < RMI_NV; k++)
+                    nv += rmi.v[k].key != RMI_NK;
+                memcpy(prof_wst + 1, prof_cur, sizeof prof_cur);
+                prof_wst[0] = tot;
+                prof_wst[20] = nv;
+#if BS2_B3
+                prof_wst[21] = b3_nact();
+#endif
+            }
+        }
         prof_nb++;
     }
 #endif
@@ -6913,6 +6947,24 @@ static void input(void)
             app_say(t[2], t[3]);
             app_say(t[4], t[5]);
             app_say(t[6], "");
+            {                                /* the worst block of the 2 s, all its parts at once: "Z" its whole (the
+                                              * first core's), then as above; n the RMI's voices, w the organ's wheels */
+                static const uint8_t WK[18] = {0, 1, 2, 3, 4, 19, 5, 6, 7, 9, 12, 13, 15, 16, 20, 21, 22, 23};
+                static const char WC[18] = {'Z', 'P', 'B', 'W', 'F', 'M', 'R', 'O', 'X', 'v', 'd', 'g', 'L', 't', 'n', 'w',
+                                            's', 'e'};
+                char w[4][24];
+                for (k = 0; k < 18u; k++) {
+                    const uint32_t ln = k < 6u ? 0u : k < 11u ? 1u : k < 16u ? 2u : 3u, ix = WK[k];
+                    const uint32_t v = prof_wst[ix];
+                    q = w[ln] + (k == 0u || k == 6u || k == 11u || k == 16u ? 0 : __builtin_strlen(w[ln]));
+                    q[0] = WC[k], q[1] = 0;
+                    int_text((int32_t)v, q + 1);
+                    text_cat(q, " ");
+                }
+                app_say(w[0], w[1]);
+                app_say(w[2], w[3]);
+                memset(prof_wst, 0, sizeof prof_wst);
+            }
         }
     }
 #endif

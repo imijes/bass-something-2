@@ -198,11 +198,12 @@ static void rmi_block(void)
 
 /* the instrument's next sample at level 1 (rmi_job's: it touches nothing else of the render's, so it could run on
  * either core: its room send and the FX bus's wake are the render's, from its sample and *woke) */
-static VOICE_IN float rmi_next(uint32_t *woke)
+static VOICE_IN float rmi_voices(uint32_t i0, float *lu, uint32_t *woke)   /* the voices i0, i0 + 2, ..: their sum
+                                              * (*lu their lute layer's), before the shared filters (rmi_post) */
 {
     float s = 0.0f, lute = 0.0f;
     uint32_t i;
-    for (i = 0; i < RMI_NV; i++) {
+    for (i = i0; i < RMI_NV; i += 2u) {
         rmi_voice_t *v = &rmi.v[i];
         const uint32_t b = rmi_band(v->key);
         float o = 0.0f;
@@ -252,6 +253,11 @@ static VOICE_IN float rmi_next(uint32_t *woke)
         }
         s += o * v->rel;
     }
+    *lu = lute;
+    return s;
+}
+static VOICE_IN float rmi_post(float s, float lute)   /* the voices' sum through LUTE's low pass and the BASS boost */
+{
     rmi.l1 += (lute - rmi.l1) * RMI_LUTE_K;   /* LUTE: its low pass, every voice's lute layer at once */
     rmi.l2 += (rmi.l1 - rmi.l2) * RMI_LUTE_K;
     s = (s + rmi.l2) * (1.0f / 127.0f);
@@ -266,11 +272,23 @@ static VOICE_IN float rmi_next(uint32_t *woke)
 /* a block of the instrument (the render's, after rmi_block: on the first core, while the second makes the organ's and
  * the FX bus's), into rmi_buf at level 1. In RAM, as the bass's voice (voice_run): its tables stay in the flash */
 static float rmi_buf[APP_BLOCK] PLAT_POOL;
+static float rmi_part[2][2][APP_BLOCK] PLAT_POOL;   /* each core's half of the voices (the even, the odd): their sum,
+                                              * their lute layer's */
 static volatile uint32_t rmi_woke;           /* a voice sounded in it (the FX bus woken for it) */
-static PLAT_RAM_CODE __attribute__((flatten)) void rmi_job(uint32_t n)
+static volatile uint32_t rmi_wk[2];
+static PLAT_RAM_CODE __attribute__((flatten)) void rmi_job(uint32_t n, uint32_t h)   /* half h of the voices (0 the
+                                              * even, the first core's; 1 the odd, the second's), a block */
 {
     uint32_t i, w = 0;
+    float *const sb = rmi_part[h][0], *const lb = rmi_part[h][1];
     for (i = 0; i < n; i++)
-        rmi_buf[i] = rmi_next(&w);
-    rmi_woke = w;
+        sb[i] = rmi_voices(h, &lb[i], &w);
+    rmi_wk[h] = w;
+}
+static void rmi_mix(uint32_t n)              /* the two halves together, through the shared filters (both done) */
+{
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        rmi_buf[i] = rmi_post(rmi_part[0][0][i] + rmi_part[1][0][i], rmi_part[0][1][i] + rmi_part[1][1][i]);
+    rmi_woke = rmi_wk[0] | rmi_wk[1];
 }
