@@ -1,5 +1,5 @@
 # The overload's guard, looking ahead (app.c ovl_look): past its soft limit, a block at a time, the quietest piano voice
-# fades out (rmi_trim), none left, the organ's quietest wheels go (b3_cap); its first trim said; the load down a while,
+# fades out (rmi_trim), none left, the organ's quietest wheels go (b3_cap); its trims counted; the load down a while,
 # it lets go. A load made here (ovl_test: added to each block's measured share). tools/build.py bs2 --host, then from the
 # repository's root
 #   bs2/build/host/bass-something-2_host bs2/tests/guard.txt bs2/build/host
@@ -15,11 +15,11 @@ midi 92 4A 20
 wait 300
 expect rmi_nv 5
 expect ovl 0
-# the load past the limit: the quietest go, a block at a time, said
+# the load past the limit: the quietest go, a block at a time, counted
 ovl_test 90
 wait 20
 expect ovl 1
-said OVERLOAD QUIETEST NOTES TRIMMED
+expect ovl_trims >0
 wait 100
 expect rmi_nv 0
 # the load back down: it lets go after a while

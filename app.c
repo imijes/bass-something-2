@@ -1802,15 +1802,16 @@ static void c2_job(uint32_t n)
  * its measured share), at the block's start, the notes all set, before the job. Past OVL_SOFT the quietest piano voice
  * of the slower core's half fades out in a block (rmi_trim: the second core the slower, its odd ones, else the even
  * ones), or, none there, the organ's quietest wheels go (b3_cap, by OVL_WSTEP): a block at a time, so the worst never
- * comes. Under OVL_EASE for OVL_BACK_MS, the organ's wheels back a step. Its first trim said (ovl_said: the main
- * loop) */
+ * comes. Under OVL_EASE for OVL_BACK_MS, the organ's wheels back a step. Its trims counted, the CPU1 readout's "~N"
+ * (unheard, and as a song's loop turns it can trim each time: no message) */
 #define OVL_SOFT 0.88f                       /* (the whole render: dropouts measured from about 0.95, interrupts and all) */
 #define OVL_EASE 0.76f
 #define OVL_KV 0.024f                        /* a piano voice's share of a block (measured: 2.38 %) */
 #define OVL_WSTEP 4u                         /* (the organ's wheels a trim) */
 #define OVL_BACK_MS 250u                     /* (calm this long: the organ's wheels a step back, OVL_WBACK; all back, done) */
 #define OVL_WBACK 12u
-static volatile uint8_t ovl, ovl_said;       /* trimming (the organ's wheels capped); 1: say it */
+static volatile uint8_t ovl;                 /* trimming (the organ's wheels capped) */
+static volatile uint32_t ovl_trims;          /* its trims since the start (the CPU1 readout's) */
 static float ovl_p, ovl_w;                   /* the last block's whole share; the first core's wait for the second */
 #ifdef PLAT_HOST
 static float ovl_test;                       /* (the tests': added to the last block's share, an overload made) */
@@ -1830,6 +1831,7 @@ static void ovl_look(uint32_t n)             /* the render's, each block's start
     if (est > OVL_SOFT) {
         const uint32_t par = ovl_w > 0.02f ? 1u : 0u;   /* (the slower core's half) */
         ok_n = 0;
+        ovl_trims++;
         if (!rmi_trim(par) && !rmi_trim(par ^ 1u)) {
 #if BS2_B3
             const uint32_t w = b3_nact();    /* (under what it sounds now, not under its cap: none sounding, none cut) */
@@ -1839,8 +1841,7 @@ static void ovl_look(uint32_t n)             /* the render's, each block's start
             }
 #endif
         }
-        if (!ovl)
-            ovl = 1, ovl_said = 1;
+        ovl = 1;
     } else if (est < OVL_EASE && ovl && (ok_n += n) >= (uint32_t)(OVL_BACK_MS * BS2_RATE / 1000.0f)) {
         ok_n = 0;
 #if BS2_B3
@@ -6935,10 +6936,6 @@ static void input(void)
             app_say(knob_title(l), t);
         }
     }
-    if (ovl_said) {                          /* the overload's guard: its first cut said */
-        ovl_said = 0;
-        app_say("OVERLOAD", "QUIETEST NOTES TRIMMED");
-    }
 #if PROF_TIMING
     {                                        /* the render's parts, every 2 s: "P B W F" the first core's, "R O X" the
                                               * second's, "c o l a d" B's, each now/most % of a block */
@@ -10408,7 +10405,8 @@ static void cpu_win(uint32_t c, uint32_t now, uint32_t *win, uint32_t *at, uint3
 static int cpu_meter(uint32_t now)           /* a frame: 1 when the numbers shown changed */
 {
     static uint32_t win, win_at, peak_at, win2, win2_at, peak2_at, shown, shown2;
-    uint32_t was = cpu_now | cpu_peak << 8 | (xruns_shown() & 0xFFFFu) << 16, was2 = cpu2_now | cpu2_peak << 8;
+    uint32_t was = cpu_now | cpu_peak << 8 | (xruns_shown() & 0xFFFFu) << 16,
+             was2 = cpu2_now | cpu2_peak << 8 | (ovl_trims & 0xFFFFu) << 16;
     cpu_win(plat_cpu_pct(), now, &win, &win_at, &peak_at, &cpu_now, &cpu_peak);
     cpu_win((cpu2_q12 * 100u + 2048u) >> 12, now, &win2, &win2_at, &peak2_at, &cpu2_now, &cpu2_peak);
     if (was == shown && was2 == shown2)
@@ -10433,7 +10431,8 @@ static void cpu_text(char *t)                /* "CPU0 34/41", "CPU0 34/41 !2": t
         text_cat(t, n);
     }
 }
-static void cpu2_text(char *t)               /* "CPU1 30/32", "CPU1 OFF" (one core): the second core */
+static void cpu2_text(char *t)               /* "CPU1 30/32", "CPU1 30/32 ~4" (the guard's trims), "CPU1 OFF" (one
+                                              * core): the second core */
 {
     char n[12];
     t[0] = 0;
@@ -10447,6 +10446,11 @@ static void cpu2_text(char *t)               /* "CPU1 30/32", "CPU1 OFF" (one co
     text_cat(t, "/");
     int_text((int32_t)cpu2_peak, n);
     text_cat(t, n);
+    if (ovl_trims) {                         /* (the overload's guard's trims since the start: "~N") */
+        text_cat(t, " ~");
+        int_text((int32_t)(ovl_trims > 999u ? 999u : ovl_trims), n);
+        text_cat(t, n);
+    }
 }
 
 /* HOME: the Bass Station II's whole front panel to the footer keys' scale: they are its keys and its wheels (from the
@@ -12904,6 +12908,8 @@ int app_expect(const char *what, int *got)
         *got = set.mix_lvl[0];
     else if (!strcmp(what, "ovl"))           /* (the overload's guard trimming) */
         *got = ovl;
+    else if (!strcmp(what, "ovl_trims"))
+        *got = (int32_t)ovl_trims;
 #if BS2_B3
     else if (!strcmp(what, "b3_nact"))       /* (the organ's wheels sounding) */
         *got = (int32_t)b3_nact();
