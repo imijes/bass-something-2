@@ -209,6 +209,9 @@ int app_cpu_396(void);
 void app_tick_fast(void);
 #define FM1B_ERASE_SLICED 1              /* a save's erases in windows of about 1 ms, the sound on between them */
 #define APP_SYSEX                        /* Bass Station II patch dumps over USB (bs2_sysex.c) */
+#define APP_REDRAW                       /* the screen mirror lost a part (a busy page, a slow link): the whole screen
+                                          * drawn again at the next frame (app.c app_redraw) */
+void app_redraw(void);                   /* (declared here: the platform calls it before app.c is in the unity build) */
 int app_sysex(const uint8_t *p, uint32_t n);
 /* backup and restore over USB (fm1.toml backup = true: device/backup.c, tools/fm1_backup.py --magic BS2B, web/backup): all
  * that's saved but the panel's calibration and the Bluetooth pairings, the unit's */

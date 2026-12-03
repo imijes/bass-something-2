@@ -12333,6 +12333,11 @@ void app_ui_init(void)
 #endif
 }
 
+void app_redraw(void)                        /* (APP_REDRAW: the screen mirror lost a part: the whole screen again,
+                                              * header, panel and keys, at the next frame) */
+{
+    ui.redraw = 1;
+}
 void app_frame(void)
 {
     static uint32_t last_pct, lit_until, last_ble, last_midi, last_live, last_foot, scope_at, rfx_frame;
