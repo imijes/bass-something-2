@@ -369,6 +369,13 @@ uint32_t b3_unkey(uint32_t code, uint32_t *lower)   /* a key code's note, its ma
     *lower = code < B3_K0 || code >= B3_K0 + B3_NK;
     return !*lower ? code : code < B3_K0 ? code + B3_K0 : code - B3_NK + B3_K0;
 }
+static uint32_t b3_ons_w;                    /* the wheels the keys struck since the last look add, at most (b3_new_wheels) */
+uint32_t b3_new_wheels(void)                 /* (the overload's guard's: its look ahead; read, then cleared) */
+{
+    const uint32_t w = b3_ons_w;
+    b3_ons_w = 0;
+    return w;
+}
 void b3_note(uint32_t code, uint32_t vel)   /* a key (its code, b3_key's; vel 0: up; NOTE_ALL_OFF: every one) */
 {
     uint32_t k, c, lower;
@@ -380,6 +387,9 @@ void b3_note(uint32_t code, uint32_t vel)   /* a key (its code, b3_key's; vel 0:
     b3.awake = 1;
     b3.dirty = 1;
     if (vel && !b3_held(k)) {
+        uint32_t b;
+        for (b = 0; b < 9u; b++)             /* (its manual's drawbars out: a wheel each, at most) */
+            b3_ons_w += b3.bar[lower][b] != 0u;
         if (!lower && !b3.held[0] && !b3.held[1]) {   /* (none of the upper's down: the percussion strikes again) */
             b3.pk[0] = b3.pk[1] = 0;
             b3.perc = 1.0f;

@@ -45,5 +45,6 @@ void b3_noise(uint32_t thud, uint32_t floor, uint32_t rotor, uint32_t mech);   /
                                               * the keys' thuds, the floor's hum and hiss, the rotors' wind, the
                                               * drawbars' and tabs' clunks (live) */
 void b3_cap(uint32_t n);                     /* the wheels it may sound at most (an overload's; 91: all) */
-uint32_t b3_nact(void);                      /* the wheels sounding or ramping now (the profiler's, the guard's) */
+uint32_t b3_nact(void);
+uint32_t b3_new_wheels(void);                /* the wheels the keys struck since it was last read add, at most (read, cleared) */                      /* the wheels sounding or ramping now (the profiler's, the guard's) */
 #endif

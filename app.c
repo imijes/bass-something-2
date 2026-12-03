@@ -1807,6 +1807,7 @@ static void c2_job(uint32_t n)
 #define OVL_SOFT 0.88f                       /* (the whole render: dropouts measured from about 0.95, interrupts and all) */
 #define OVL_EASE 0.76f
 #define OVL_KV 0.024f                        /* a piano voice's share of a block (measured: 2.38 %) */
+#define OVL_KW 0.004f                        /* a struck key's wheel's share (measured 0.55 %, some already sounding) */
 #define OVL_WSTEP 4u                         /* (the organ's wheels a trim) */
 #define OVL_BACK_MS 250u                     /* (calm this long: the organ's wheels a step back, OVL_WBACK; all back, done) */
 #define OVL_WBACK 12u
@@ -1824,14 +1825,21 @@ static void ovl_look(uint32_t n)             /* the render's, each block's start
 #endif
     const uint32_t nv = rmi.age - age;       /* (the piano's voices started since the last look) */
     float est = ovl_p + (float)(nv < 8u ? nv : 8u) * OVL_KV;
+#if BS2_B3
+    est += (float)b3_new_wheels() * OVL_KW;  /* (and the organ's keys struck: their wheels, shared some with what sounds) */
+#endif
 #ifdef PLAT_HOST
     est += ovl_test;
 #endif
     age = rmi.age;
     if (est > OVL_SOFT) {
         const uint32_t par = ovl_w > 0.02f ? 1u : 0u;   /* (the slower core's half) */
+        uint32_t k = 1u + (uint32_t)((est - OVL_SOFT) / OVL_KV);   /* (far over: more at once, 3 at most) */
         ok_n = 0;
         ovl_trims++;
+        k = k > 3u ? 3u : k;
+        while (k > 1u && (rmi_trim(par) || rmi_trim(par ^ 1u)))
+            k--;
         if (!rmi_trim(par) && !rmi_trim(par ^ 1u)) {
 #if BS2_B3
             const uint32_t w = b3_nact();    /* (under what it sounds now, not under its cap: none sounding, none cut) */
@@ -10415,11 +10423,12 @@ static int cpu_meter(uint32_t now)           /* a frame: 1 when the numbers show
     shown2 = was2;
     return 1;
 }
-static void cpu_text(char *t)                /* "CPU0 34/41", "CPU0 34/41 !2": the first core */
+static void cpu_text(char *t)                /* "CPU0 34/41", "C0 34/41 !2": the first core (a count shown, on either
+                                              * core's, both short: the line clear of the page's title) */
 {
     char n[12];
     t[0] = 0;
-    text_cat(t, "CPU0 ");
+    text_cat(t, xruns_shown() || ovl_trims ? "C0 " : "CPU0 ");
     int_text((int32_t)cpu_now, n);
     text_cat(t, n);
     text_cat(t, "/");
@@ -10436,7 +10445,7 @@ static void cpu2_text(char *t)               /* "CPU1 30/32", "CPU1 30/32 ~4" (t
 {
     char n[12];
     t[0] = 0;
-    text_cat(t, "CPU1 ");
+    text_cat(t, xruns_shown() || ovl_trims ? "C1 " : "CPU1 ");
     if (!plat_cpu2_on()) {
         text_cat(t, "OFF");
         return;

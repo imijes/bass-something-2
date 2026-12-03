@@ -48,3 +48,20 @@ ovl_test 0
 wait 8000
 expect ovl 0
 expect b3_nact >20
+# the look ahead: a load just under the limit, the organ's chord struck: its wheels to come push it over, so it trims
+# in that block, before they sound
+midi 83 3C 00
+midi 83 40 00
+midi 83 43 00
+midi 83 47 00
+wait 1500
+ovl_test 86
+wait 300
+expect ovl 0
+midi 93 3C 64
+midi 93 40 64
+midi 93 43 64
+midi 93 47 64
+wait 10
+expect ovl 1
+ovl_test 0
