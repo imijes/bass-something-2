@@ -741,6 +741,28 @@ static uint32_t prof_sum[19], prof_pk[19], prof_nb;   /* (and the first core's B
 static volatile uint32_t prof_c2[3];         /* (the job's parts' ticks, the second core's: read after it) */
 static uint32_t prof_cur[19], prof_wst[24];  /* (this block's parts; the worst block's of the 2 s: its parts, the RMI's
                                               * voices sounding, the organ's wheels) */
+static void prof_ble(const char *a, const char *b)   /* (the profiler's lines to a computer on Bluetooth MIDI too, as the
+                                              * screen reader's SAY: F0 7D 53 52 10 00 text F7, for a measure with USB
+                                              * taken by another host, a phone mirroring) */
+{
+    uint8_t m[64];
+    uint32_t n = 0, i;
+    const char *t;
+    m[n++] = 0xF0, m[n++] = 0x7D, m[n++] = 0x53, m[n++] = 0x52, m[n++] = 0x10, m[n++] = 0x00;
+    for (t = a; *t && n < 61u; t++)
+        m[n++] = (uint8_t)(*t & 0x7F);
+    if (*b && n < 61u)
+        m[n++] = ' ';
+    for (t = b; *t && n < 62u; t++)
+        m[n++] = (uint8_t)(*t & 0x7F);
+    m[n++] = 0xF7;
+    for (i = 0; i < n; i += 3u) {            /* (USB-MIDI's SysEx packets: 4 three on, 5/6/7 its end with one, two or
+                                              * three) */
+        const uint32_t r = n - i, cin = r > 3u ? 0x4u : r == 1u ? 0x5u : r == 2u ? 0x6u : 0x7u;
+        plat_midi_send(cin | (uint32_t)m[i] << 8 | (r > 1u ? (uint32_t)m[i + 1u] << 16 : 0u)
+                       | (r > 2u ? (uint32_t)m[i + 2u] << 24 : 0u), TO_BLE_HOST);
+    }
+}
 static void prof_add(uint32_t k, uint32_t ticks, uint32_t n)
 {
     const uint32_t p = ticks * 100u / (n * PLAT_TICKS_PER_US * 1000000u / 44100u);
@@ -1814,6 +1836,9 @@ static void c2_job(uint32_t n)
 #define OVL_KV 0.024f                        /* a piano voice's share of a block (measured: 2.38 %) */
 #define OVL_KW 0.004f                        /* a struck key's wheel's share (measured 0.55 %, some already sounding) */
 #define OVL_WSTEP 4u                         /* (the organ's wheels a trim) */
+#define OVL_WMIN 36u                         /* (never fewer: under it, the upper drawbars gone, the organ dull and an
+                                              * octave low, the user heard; and a trim can't win back the interrupts'
+                                              * delay anyway) */
 #define OVL_BACK_MS 250u                     /* (calm this long: the organ's wheels a step back, OVL_WBACK; all back, done) */
 #define OVL_WBACK 12u
 static volatile uint8_t ovl;                 /* trimming (the organ's wheels capped) */
@@ -1859,7 +1884,7 @@ static void ovl_look(uint32_t n)             /* the render's, each block's start
         if (!rmi_trim(par) && !rmi_trim(par ^ 1u)) {
 #if BS2_B3
             const uint32_t w = b3_nact();    /* (under what it sounds now, not under its cap: none sounding, none cut) */
-            if (w > 18u + OVL_WSTEP && w - OVL_WSTEP < wcap) {
+            if (w > OVL_WMIN + OVL_WSTEP && w - OVL_WSTEP < wcap) {
                 wcap = w - OVL_WSTEP;
                 b3_cap(wcap);
             }
@@ -2220,6 +2245,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                                               * drums, the piano, the echo's return, the organ's left and right, after
                                               * MASTER as the master's; NULL while no computer records */
         int16_t *u = PLAT_USB_CH >= 4 ? plat_usb_ch(usb_off, &ur) : 0;
+        const int stems = !mirroring();      /* (a screen mirror watching: the stems silent, the master alone: their
+                                              * making's time for the mirror's interrupts; a mirror app takes no stems) */
         const float inv = 1.0f / (float)n;
         float aim[NMX][2];
         mx_par_t mp;
@@ -2265,7 +2292,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             mx_src[MXS_ORGL][i] = o + sd, mx_src[MXS_ORGR][i] = o - sd, mx_src[MXS_ECHO][i] = e, mx_src[MXS_ROOM][i] = ret - e;
             if (u && !ur)                    /* (the ring wrapped: from here) */
                 u = plat_usb_ch(usb_off + i, &ur);
-            if (u) {
+            if (u && !stems) {               /* (silence, not the ring's old samples again) */
+                uint32_t c;
+                for (c = 0; c < (uint32_t)PLAT_USB_CH; c++)
+                    u[c] = 0;
+            } else if (u) {
                 u[0] = usb_s16(mix_bass[i] * (1.0f / MX_HEAD)), u[1] = usb_s16((mix_pre[i] - mix_bass[i]) * (1.0f / MX_HEAD));
                 u[2] = usb_s16(r * (1.0f / MX_HEAD)), u[3] = usb_s16(e * (1.0f / MX_HEAD));   /* (the stems at full
                                               * scale: the headroom made up) */
@@ -7010,6 +7041,8 @@ static void input(void)
                 }
                 app_say(w[0], w[1]);
                 app_say(w[2], w[3]);
+                prof_ble(w[0], w[1]);
+                prof_ble(w[2], w[3]);
                 memset(prof_wst, 0, sizeof prof_wst);
             }
         }

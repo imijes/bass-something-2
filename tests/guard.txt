@@ -33,7 +33,7 @@ midi 82 43 00
 midi 82 47 00
 midi 82 4A 00
 wait 300
-# the organ's chord (channel 4), no piano voices left to trim: its wheels capped, then back
+# the organ's chord (channel 4), no piano voices left to trim: its wheels capped (never under 36), then back
 midi 93 3C 64
 midi 93 40 64
 midi 93 43 64
@@ -43,7 +43,7 @@ expect b3_nact >20
 ovl_test 90
 wait 300
 expect ovl 1
-expect b3_nact <20
+expect b3_nact <44
 ovl_test 0
 wait 8000
 expect ovl 0
