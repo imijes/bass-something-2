@@ -1821,10 +1821,13 @@ static volatile uint32_t ovl_trims;          /* its trims since the start (the C
 static float ovl_p, ovl_w;                   /* the last block's whole share; the first core's wait for the second */
 static volatile uint32_t ovl_mirror_at;      /* the screen mirror last lost a part (app_redraw: a viewer watching a
                                               * busy screen; 0: never) */
-#define OVL_SOFT_MIRROR 0.80f                /* (meanwhile: the screen's and USB's interrupts cut into the render as it
+#define OVL_SOFT_MIRROR 0.76f                /* (meanwhile: the screen's and USB's interrupts cut into the render as it
                                               * streams, unseen by ovl_p: dropouts at 96-98 % measured, a HOME switched
-                                              * with a viewer on) */
-#define OVL_MIRROR_MS 3000u
+                                              * with a viewer on; 0.80 still let a few through with FM-1 Live) */
+#define OVL_MIRROR_MS 10000u                 /* (a viewer seen this recently: the animations slower too, mirroring()) */
+static int mirroring(void) { return ovl_mirror_at && plat_ms() - ovl_mirror_at < OVL_MIRROR_MS; }
+#define ANIM_MS(m) ((m) ? 100u : 33u)       /* the HOMEs' animations' frame (the scope, the piano's bars, the echo's
+                                              * meter): 30 a second, 10 while a viewer watches (the less streamed) */
 #ifdef PLAT_HOST
 static float ovl_test;                       /* (the tests': added to the last block's share, an overload made) */
 #endif
@@ -1843,7 +1846,7 @@ static void ovl_look(uint32_t n)             /* the render's, each block's start
     est += ovl_test;
 #endif
     age = rmi.age;
-    const float soft = ovl_mirror_at && plat_ms() - ovl_mirror_at < OVL_MIRROR_MS ? OVL_SOFT_MIRROR : OVL_SOFT;
+    const float soft = mirroring() ? OVL_SOFT_MIRROR : OVL_SOFT;
     if (est > soft) {
         const uint32_t par = ovl_w > 0.02f ? 1u : 0u;   /* (the slower core's half) */
         uint32_t k = 1u + (uint32_t)((est - OVL_SOFT) / OVL_KV);   /* (far over: more at once, 3 at most) */
@@ -12122,7 +12125,7 @@ static uint32_t live(void)
     case PG_MMAS: {                          /* (the meter's needle, a step of its sweep, 20 times a second at most; the
                                               * FM-1's volume: each frame a whole page drawn is time the buttons wait) */
         static uint32_t at, was;
-        if (plat_ms() - at >= 50u) {
+        if (plat_ms() - at >= (mirroring() ? 150u : 50u)) {   /* (a viewer watching: a third as often) */
             at = plat_ms();
             was = (uint32_t)(fm_clampf(1.0f - lim_g, 0.0f, 1.0f) * 60.0f) | (uint32_t)plat_master() >> 6 << 8;
         }
@@ -12518,19 +12521,20 @@ void app_frame(void)
     if (!RND_PAGE(ui.page) && ((i < sizeof pop_now.v && pop_now.v[i] != pop_shown.v[i]) || pop_now.h != pop_shown.h))
         keys_draw();                         /* (what turns, its value or hint changed: the keys show it) */
     last_live = i;
+    const int mir = mirroring();             /* (a viewer watching: the animations at a third of their rate) */
     if (ui.page == PG_RSEL && rp_moving)      /* (PIANO PANEL sliding: its next frame) */
         ui.redraw = 1;
-    if (ui.page == PG_RHOME && !zoom.z && !rfx_at && now - scope_at >= 33u && (rbar_live() || scope_was)) {
+    if (ui.page == PG_RHOME && !zoom.z && !rfx_at && now - scope_at >= ANIM_MS(mir) && (rbar_live() || scope_was)) {
         scope_at = now;                      /* (RMI HOME's bars: as the scope, while they move, once more after) */
         scope_was = (uint8_t)rbar_live();
         rbar_frame();
     }
-    if ((ui.page == PG_SHOME || ui.page == PG_SIN) && !zoom.z && !rfx_at && !ui.mpan_at && now - scope_at >= 33u
+    if ((ui.page == PG_SHOME || ui.page == PG_SIN) && !zoom.z && !rfx_at && !ui.mpan_at && now - scope_at >= ANIM_MS(mir)
         && se_vu_live()) {
         scope_at = now;                      /* (the Space Echo's meter: as the scope, while its needle moves) */
         se_vu_frame();
     }
-    if (ui.page == PG_HOME && !zoom.z && !rfx_at && !ui.mpan_at && now - scope_at >= 33u && (scope_live() || scope_was)) {
+    if (ui.page == PG_HOME && !zoom.z && !rfx_at && !ui.mpan_at && now - scope_at >= ANIM_MS(mir) && (scope_live() || scope_was)) {
         scope_at = now;                      /* (HOME's scope: 30 times a second while it sounds, once more after) */
         scope_was = scope_live();
         scope_frame();
