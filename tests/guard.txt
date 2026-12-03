@@ -15,23 +15,26 @@ midi 92 4A 20
 wait 300
 expect rmi_nv 5
 expect ovl 0
-# the load past the limit: the quietest go, a block at a time, counted
+# the load past the limit: the notes held (the pedal) never cut, counted all the same
 ovl_test 90
 wait 20
 expect ovl 1
 expect ovl_trims >0
 wait 100
-expect rmi_nv 0
-# the load back down: it lets go after a while
-ovl_test 0
-wait 1500
-expect ovl 0
+expect rmi_nv 5
+# let go: their tails, quietest first, faded out a block each (not their own release's 60 ms to -40 dB)
 midi B2 40 00
 midi 82 3C 00
 midi 82 40 00
 midi 82 43 00
 midi 82 47 00
 midi 82 4A 00
+wait 40
+expect rmi_nv 0
+# the load back down: it lets go after a while
+ovl_test 0
+wait 1500
+expect ovl 0
 wait 300
 # the organ's chord (channel 4), no piano voices left to trim: its wheels capped (never under 36), then back
 midi 93 3C 64

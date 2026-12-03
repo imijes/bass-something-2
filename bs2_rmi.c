@@ -87,9 +87,9 @@ static float rmi_env(const rmi_key_t *e, uint32_t t)
 /* a key (MIDI note) down at vel (0: up), from MIDI in or the keys (audio interrupt) */
 #define RMI_FAST 0.93f                       /* a voice trimmed by the overload's guard (rmi_trim): its level's step a
                                               * sample, -40 dB in a block, then free */
-static int rmi_trim(uint32_t par)            /* the overload's guard's: the quietest voice of the half par (0 the first
-                                              * core's even ones, 1 the second's odd), not started this block, faded
-                                              * out fast; 0: none to trim */
+static int rmi_trim(uint32_t par)            /* the overload's guard's: the quietest released voice of the half par (0
+                                              * the first core's even ones, 1 the second's odd), its tail faded out fast;
+                                              * 0: none to trim */
 {
     rmi_voice_t *q = 0;
     float ql = 0.0f;
@@ -97,7 +97,9 @@ static int rmi_trim(uint32_t par)            /* the overload's guard's: the quie
     for (i = par; i < RMI_NV; i += 2u) {
         rmi_voice_t *v = &rmi.v[i];
         const float l = (v->g[0] + v->g[1] + v->g[2]) * v->rel;
-        if (v->key != RMI_NK && !v->fast && v->t >= APP_BLOCK && (!q || l < ql))
+        if (v->key != RMI_NK && !v->held && !v->fast && v->t >= APP_BLOCK && (!q || l < ql))   /* (a released note's
+                                              * tail alone: never one held, by a key or the pedal: whole chords went, the
+                                              * user heard) */
             q = v, ql = l;
     }
     if (!q)
