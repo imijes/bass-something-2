@@ -12333,9 +12333,16 @@ void app_ui_init(void)
 #endif
 }
 
+#define MIRROR_REDRAW_MS 1000u               /* the mirror's whole-screen redraws: one a second at most (the HOMEs move
+                                              * all the time: asked up to each 50 ms, a whole screen each time; dropouts
+                                              * heard with FM-1 Live after APP_REDRAW came in) */
 void app_redraw(void)                        /* (APP_REDRAW: the screen mirror lost a part: the whole screen again,
-                                              * header, panel and keys, at the next frame) */
+                                              * header, panel and keys, at the next frame, a second apart at most) */
 {
+    static uint32_t at;
+    if (plat_ms() - at < MIRROR_REDRAW_MS)
+        return;
+    at = plat_ms();
     ui.redraw = 1;
 }
 void app_frame(void)
