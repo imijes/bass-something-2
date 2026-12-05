@@ -12353,6 +12353,10 @@ static void boot_scope(float u)              /* the scope at u, 0..1 of the way 
 void app_boot(void)
 {
     uint32_t t0 = plat_ticks24(), t;
+#ifdef PLAT_WEB
+    return;                                  /* (the emulator's boot has no clock running: the platform's boot drawing the
+                                              * splash, splash_on, would spin here for ever; app_frame plays it instead) */
+#endif
     if (!splash_on)
         return;
     while ((t = (plat_ticks24() - t0) / (1000u * PLAT_TICKS_PER_US)) < SPLASH_SCOPE_MS) {
