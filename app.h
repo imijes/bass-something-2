@@ -205,6 +205,7 @@ void app_say(const char *a, const char *b);   /* a short message on the screen a
 int app_cpu_396(void);
 #define APP_SPEAKER                      /* SPEAKER (GLO AUDIO): the mono sum, BASS+ and OFF, for the speaker alone (bs2_spk.c) */
 #define APP_USB_ROUTE                    /* the computer's USB audio as the external input (OSC MIXER's EXT: plat_usb_audio_route) */
+#define APP_UPDATE_BEGIN                 /* an install or update: CLOCK OUT paused first (app_update_begin) */
 #define APP_TICK_FAST                    /* CLOCK OUT's ticks to USB at their time, from the 10 kHz tick (plat_midi_rt) */
 void app_tick_fast(void);
 #define FM1B_ERASE_SLICED 1              /* a save's erases in windows of about 1 ms, the sound on between them */
@@ -220,6 +221,7 @@ int app_sysex(const uint8_t *p, uint32_t n);
 #define APP_BACKUP_VERSION 2u              /* (2: the bass's parts at the end, v0.9.5) */
 #define APP_BACKUP_VERSION_MIN 1u          /* (a version 1 backup restores, the bass's parts empty) */
 #define APP_BACKUP_WHAT "replaces all saved work"
+int app_update_begin(void);
 int app_backup_playing(void);
 void app_backup_flush(void);
 void app_backup_hold(int on);

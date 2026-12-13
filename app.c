@@ -1147,12 +1147,16 @@ static void mo_clock(uint32_t m)             /* eng_run's: the clock's ticks in 
     if (run)
         mo_pos += x ? (float)eng.ext_ticks : clock_bpm() * (24.0f / 60.0f / BS2_RATE) * (float)m;
 }
+static volatile uint8_t clk_hold;            /* CLOCK OUT paused: the USB link the computer's (a backup streaming, a
+                                              * restore, an update: their SysEx and the clock's bytes between them
+                                              * lost frames on the Mac); set by app_backup_hold and app_panic (the
+                                              * platform's restore, update and restart), cleared at app_ui_init */
 static volatile uint32_t clk_rt_inc;         /* CLOCK OUT: a 0.1 ms's share of a tick, in 2^32ths (0: none; eng_run's) */
 void app_tick_fast(void)                     /* 10 kHz, the timer interrupt: CLOCK OUT's ticks to USB at their time
                                               * (integers only: no float state to keep in an interrupt) */
 {
     static uint32_t ph;
-    const uint32_t inc = clk_rt_inc;
+    const uint32_t inc = clk_hold ? 0u : clk_rt_inc;
     if (!inc)
         ph = 0;
     else if ((ph += inc) < inc)              /* (wrapped: a tick due) */
@@ -1175,7 +1179,7 @@ static void eng_run(uint32_t m)              /* each modulation step, m samples 
                 held_del(eng.held[i]);
     eng.ext_age = eng.ext_age < EXT_HOLD ? eng.ext_age + m : EXT_HOLD;
     eng.ext_span += m;
-    if (set.clk_out && !ext_clock()) {       /* the tempo out as MIDI clock, whether anything plays or not: to USB from
+    if (set.clk_out && !ext_clock() && !clk_hold) {   /* the tempo out as MIDI clock, whether anything plays or not: to USB from
                                               * the 10 kHz tick (app_tick_fast), to Bluetooth from here */
         clk_rt_inc = (uint32_t)(clock_bpm() * (24.0f / 60.0f / 10000.0f) * 4294967296.0f);
         for (eng.clk_out += clock_bpm() * (24.0f / 60.0f / BS2_RATE) * (float)m; eng.clk_out >= 1.0f;
@@ -2389,8 +2393,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #endif
 }
 
-void app_panic(void)
+void app_panic(void)                         /* (the platform's only: a restore, an update, a restart) */
 {
+    clk_hold = 1;
     seq_auto = 0;
     voice_note = -1;
     voice.amp.lvl = voice.menv.lvl = 0.0f;
@@ -5043,7 +5048,12 @@ void app_backup_flush(void)
     if (!same(&rec, &set_kept, sizeof rec) && store_save(OBJ_SETTINGS, &rec, sizeof rec) == 0)
         set_kept = rec;
 }
-void app_backup_hold(int on) { backup_held = (uint8_t)on; }
+void app_backup_hold(int on) { backup_held = clk_hold = (uint8_t)on; }
+int app_update_begin(void)                   /* (APP_UPDATE_BEGIN: an install or update begins) */
+{
+    clk_hold = 1;
+    return 0;
+}
 void app_backup_restored(void)               /* as at power-on: HOME, on the synth */
 {
     app_init();
@@ -12377,6 +12387,7 @@ static uint32_t web_splash_at;               /* plat_ms() when it went up; 0: do
 
 void app_ui_init(void)
 {
+    clk_hold = 0;                            /* (a restore over, done or not: the clock out again) */
     touch_on(1);                             /* velocity and pressure: the keys' readings on */
     lcd_fill(0, 0, 240, 240, P_BG);
     ui.redraw = 1;

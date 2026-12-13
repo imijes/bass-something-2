@@ -300,3 +300,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-02 | 5044a67+ | ECHO VOICE's seven knobs motion-recorded (the echo's lanes 11-17) | 519,972 | +32 | 61,592 | 62,392 | +80 | 35,912 | 312,728 |
 | 2026-12-02 | 0d4fc33+ | screen mirroring on (mirror = true: FM-1 Live, web/mirror) | 524,740 | +4,768 | 56,824 | 68,264 | +5,872 | 30,040 | 322,528 |
 | 2026-12-13 | 424d7d5 | upstream update 2026-12-13 (fm1-base a62027d, felucca-bsp 135fe4b): flash windows wait for core 1, sliced flash writes, boot guard, TRS MIDI byte fix, USB host hub | 526,220 | +1,480 | 55,344 | 68,520 | +256 | 29,784 | 322,528 |
+| 2026-12-13 | 8c39c2a+ | CLOCK OUT paused while a backup streams, a restore or an update runs (SEND CLK's bytes broke the backup's SysEx on the Mac) | 526,348 | +128 | 55,216 | 68,552 | +32 | 29,752 | 322,528 |
