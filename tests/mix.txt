@@ -1,5 +1,5 @@
 # MIX HOME (HOME on the Space Echo's HOME) and MIX MODS: the strips' pans, the keys' mutes (F3 G3 A3 B3 C4) and solos
-# (an octave up), the strips' drive, FEEDBACK, the limiter's ceiling (BUS). tools/build.py bs2 --host, then from the repository's root
+# (an octave up), the strips' drive, FEEDBACK, the limiter's ceiling (BEASTIE). tools/build.py bs2 --host, then from the repository's root
 #   bs2/build/host/bass-something-2_host bs2/tests/mix.txt bs2/build/host
 bank_init
 reboot
@@ -42,32 +42,42 @@ said BASS LEVEL -12.0 DB
 spin K1 32
 wait 3000
 expect page 59
-# HOME's dives: SELECT (MASTER REVERB) and the FM-1's own volume knob (MASTER VOLUME) in on MIX MASTER, and back
-spin SELECT -5
+# HOME's dives: ALGO (MASTER REVERB) and PRESET (MASTER SPACE) in on MIX MASTER, and back
+spin ALGO -5
 wait 600
 expect page 63
-spin SELECT 5
+said MASTER REVERB
+spin ALGO 5
 wait 3500
 expect page 59
-master 3000
+spin PRESET -5
 wait 600
 expect page 63
+said MASTER SPACE
+spin PRESET 5
 wait 3500
 expect page 59
-master 4095
-wait 3500
-expect page 59
-# MIX MODS' PAN (SEL's third view: MIX CHANNELS' LEVEL, SPACE, then it): the bass hard left, the right side silent
+# MIX MODS' PAN (SEL's sixth view: MIX CHANNELS' LEVEL, TREBLE, BASS, REVERB, MIX MODS' SPACE, then it): the bass hard
+# left, the right side silent
 tap SEL
 wait 30
 expect page 61
 said MIX CHANNEL LEVEL
 tap SEL
 wait 30
-said MIX SPACE SENDS
+said MIX TREBLE
+tap SEL
+wait 30
+said MIX BASS
+tap SEL
+wait 30
+said MIX REVERB SENDS
 tap SEL
 wait 30
 expect page 62
+said MIX SPACE SENDS
+tap SEL
+wait 30
 said MIX PAN MODS
 spin K1 -127
 wait 30
@@ -125,14 +135,11 @@ key 14 down 100
 wait 30
 key 14 up
 said DRUMS SOLO OFF
-# FEEDBACK (BUS's K1, SEL's view after DUCK): low, nothing of its own; near full, it rings by itself with nothing playing;
-# off, silent again
+# FEEDBACK (BEASTIE's K1, SEL's view after PAN): low, nothing of its own; near full, it rings by itself with nothing
+# playing; off, silent again
 tap SEL
 wait 30
-said MIX DUCK MODS
-tap SEL
-wait 30
-said MIX BUS MODS
+said MIX BEASTIE MODS
 turn K1 40
 wait 30
 said FEEDBACK 40
@@ -153,7 +160,7 @@ wait 300
 expect mix_pkr >-1
 wait 300
 expect mix_pkr <2
-# the limiter: the ceiling down (BUS's K4), the bass held under it
+# the limiter: the ceiling down (BEASTIE's K4), the bass held under it
 spin K4 -127
 wait 30
 said LIMITER CEILING -12.7 DB
@@ -184,7 +191,10 @@ expect mix_pkr >20
 master 4095
 spin K1 -127
 wait 300
-# SEL on: MIX MASTER (the right side up close), then round again
+# SEL on: DUCK MODS, MIX MASTER (the right side up close), then round again
+tap SEL
+wait 30
+said MIX DUCK MODS
 tap SEL
 wait 30
 expect page 63
@@ -194,18 +204,54 @@ expect mix_lvl0 64
 spin K1 20
 wait 30
 expect mix_lvl0 64
-# MIX CHANNELS' VOLUME, then SPACE, K1 the bass's send into the Space Echo; SELECT MASTER REVERB,
-# the echo's return (its own volume)
+# MIX CHANNELS' VOLUME, then TREBLE, BASS, REVERB: K1 the bass's; SELECT MASTER REVERB (the room's return), ALGO
+# MASTER SPACE (the echo's)
 tap SEL
 wait 30
 expect page 61
 said MIX CHANNEL LEVEL
 tap SEL
 wait 30
+said MIX TREBLE
+spin K1 64
+wait 30
+said BASS TREBLE +15.0 DB
+expect mix_treb0 127
+spin K1 -63
+wait 30
+said BASS TREBLE FLAT
+tap SEL
+wait 30
+said MIX BASS
+spin K1 -64
+wait 30
+said BASS BASS -15.0 DB
+expect mix_bass0 0
+spin K1 64
+wait 30
+said BASS BASS FLAT
+wait 30
+tap SEL
+wait 30
+said MIX REVERB SENDS
+expect mix_rev0 0
+expect room_bass 0
+spin K1 64
+wait 30
+said BASS REVERB SEND 64
+wait 30
+expect room_bass 1000
+spin K1 -64
+wait 30
+tap SEL
+wait 30
 said MIX SPACE SENDS
 spin K1 20
 wait 30
 said BASS SPACE SEND
-spin SELECT -20
+spin ALGO -20
 wait 30
 said MASTER REVERB
+spin PRESET -20
+wait 30
+said MASTER SPACE

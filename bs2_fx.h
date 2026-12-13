@@ -114,7 +114,14 @@ typedef struct {
     float fbk, fch, fcl;                     /* FEEDBACK: its gain (0: off), its band's two one-poles' steps */
     float ceil;                              /* the limiter's ceiling */
     float mv0, mv1;                          /* MASTER's gain at the block's start and end (last of all) */
+    float eqb[4][2], eqt[4][2];              /* the channels' BASS and TREBLE (MX_BASS .. MX_ORGAN): each shelf's gain less
+                                              * 1 at the block's start and end (0, 0: flat, no work) */
 } mx_par_t;
+#define MX_EQ_BHZ 100.0f                     /* the 850's tone controls: first-order shelves, BASS under it, TREBLE over */
+#define MX_EQ_THZ 5000.0f
+#define MX_EQ_AB 0.0141466f                  /* (their one-poles' steps at 44.1 kHz: 1 - e^(-2 pi f / rate)) */
+#define MX_EQ_AT 0.5095242f
+#define MX_EQ_DB 15.0f                       /* their reach at the ends of their knobs (noon flat) */
 extern float mx_src[NMXS][APP_BLOCK];
 extern volatile float lim_g;                 /* the limiter's gain now (MIX HOME shows it) */
 #ifdef PLAT_HOST

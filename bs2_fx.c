@@ -237,6 +237,22 @@ FX_HOT __attribute__((noinline)) static float fb_step(float x, uint32_t j, float
     fb_z[j] = x + w * (0.5f * MX_FS) + (float)(int32_t)fb_rng * (MX_FS * 1e-7f / 2147483648.0f);
     return fb_z[j];
 }
+/* a channel's BASS and TREBLE (the 850's: first-order shelves, as a passive tone stack): its two one-poles' lows,
+ * the bass's added (gb: its shelf's gain less 1), the treble's highs (x less its low) added; the gains ramped */
+static float eq_lo[5], eq_hi[5];             /* (the bass, the drums, the piano, the organ's two sides: MXS_*) */
+static void FX_HOT eq_run(float *x, uint32_t n, uint32_t s, const float *gb, const float *gt)
+{
+    const float ab = MX_EQ_AB, at = MX_EQ_AT, db = (gb[1] - gb[0]) / (float)n, dt = (gt[1] - gt[0]) / (float)n;
+    float lo = eq_lo[s], hi = eq_hi[s], b = gb[0], t = gt[0];
+    uint32_t i;
+    for (i = 0; i < n; i++) {
+        const float v = x[i];
+        lo += ab * (v - lo), hi += at * (v - hi);
+        x[i] = v + b * lo + t * (v - hi);
+        b += db, t += dt;
+    }
+    eq_lo[s] = lo, eq_hi[s] = hi;
+}
 FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
 {
     float gl[NMX], gr[NMX], dl[NMX], dr[NMX], pk = 0.0f, g = lim_g, t, dg;
@@ -255,6 +271,14 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
         unity &= gl[k] == 1.0f && gr[k] == 1.0f;
     }
     unity &= !ramp;                          /* (the gains: every strip whole, each side; a drive apart, before them) */
+    for (k = 0; k < 5u; k++) {               /* the channels' BASS and TREBLE (the organ's on both its sides): only those
+                                              * off flat; a flat one's filters kept quiet, to start clean */
+        const uint32_t c = k < 4u ? k : MX_ORGAN;
+        if (p->eqb[c][0] != 0.0f || p->eqb[c][1] != 0.0f || p->eqt[c][0] != 0.0f || p->eqt[c][1] != 0.0f)
+            eq_run(mx_src[k], n, k, p->eqb[c], p->eqt[c]);
+        else
+            eq_lo[k] = eq_hi[k] = 0.0f;
+    }
     for (i = 0; i < n; i++) {                /* the mix: at MIX HOME's defaults (every strip whole, each side) the sum
                                               * alone, as before it */
         float xb = mx_src[MXS_BASS][i], xd = mx_src[MXS_DRUMS][i], xr = mx_src[MXS_PIANO][i], xe = mx_src[MXS_ECHO][i],

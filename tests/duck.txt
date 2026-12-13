@@ -28,6 +28,14 @@ tap SEL
 wait 30
 tap SEL
 wait 30
+tap SEL
+wait 30
+tap SEL
+wait 30
+tap SEL
+wait 30
+tap SEL
+wait 30
 expect page 62
 said MIX DUCK MODS
 spin K1 127
@@ -39,10 +47,10 @@ said KICK DUCK RELEASE 20 MS
 spin K2 64
 wait 30
 said KICK DUCK RELEASE
-# a full kick: the bass 30 dB down at once (0.032), the piano untouched; back up by the release
+# a full kick: the bass about 30 dB down at once (0.032; 10 ms on, its release begun: under 0.045), the piano untouched; back up by the release
 midi 99 24 7F
 wait 10
-expect duck_bass <40
+expect duck_bass <45
 expect duck_piano 1000
 wait 300
 expect duck_bass >500

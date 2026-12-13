@@ -301,3 +301,5 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-02 | 0d4fc33+ | screen mirroring on (mirror = true: FM-1 Live, web/mirror) | 524,740 | +4,768 | 56,824 | 68,264 | +5,872 | 30,040 | 322,528 |
 | 2026-12-13 | 424d7d5 | upstream update 2026-12-13 (fm1-base a62027d, felucca-bsp 135fe4b): flash windows wait for core 1, sliced flash writes, boot guard, TRS MIDI byte fix, USB host hub | 526,220 | +1,480 | 55,344 | 68,520 | +256 | 29,784 | 322,528 |
 | 2026-12-13 | 8c39c2a+ | CLOCK OUT paused while a backup streams, a restore or an update runs (SEND CLK's bytes broke the backup's SysEx on the Mac) | 526,348 | +128 | 55,216 | 68,552 | +32 | 29,752 | 322,528 |
+| 2026-12-13 | 2984ab1+ | 850 rework: channels VOLUME TREBLE BASS REVERB (shelving EQ wired, room sends for all), mods SPACE PAN DUCK BUS, MASTER SPACE/REVERB, DRUM ROOM -> MIX REVERB, 16 motion lanes | 527,212 | +864 | 54,352 | 68,784 | +232 | 29,520 | 322,564 |
+| 2026-12-13 | 2984ab1+ | MIX: MASTER SPACE on PRESET, MASTER REVERB on ALGO; MIX REVERB on FX (K2-K4), out of SEL's round | 527,484 | +272 | 54,080 | 68,784 | +0 | 29,520 | 322,564 |

@@ -1,36 +1,48 @@
-# DRUM ROOM (FX on the drums: DRUM MODS, then DRUM ROOM, then PATTERN INFO): K1..K4 the room's DECAY, TONE, INPUT
-# TONE, LEVEL, each 64 as modelled; kept through a reboot
+# MIX REVERB (the room, every instrument's now: FX on MIX HOME, again back): K2..K4 the room's DECAY, TONE, INPUT TONE
+# (K1 free), each 64 as modelled; its level MASTER REVERB (ALGO, on every MIX page); kept through a reboot
 # tools/build.py bs2 --host, then from the repository's root
 #   bs2/build/host/bass-something-2_host bs2/tests/droom.txt bs2/build/host
 wait 600
 listen
 tap HOME
 wait 1000
-said DRUM HOME
+tap HOME
+wait 1000
+tap HOME
+wait 1000
+tap HOME
+wait 1000
+tap HOME
+wait 1000
+expect page 59
 tap FX
-wait 500
-said DRUM MODS
-tap FX
-wait 500
-said DRUM ROOM
+wait 30
+said MIX REVERB MODS
+expect page 48
 expect droom0 64
-turn K1 32
+turn K2 32
 wait 30
-said DECAY 0.90s
-turn K2 -32
+said REVERB DECAY 0.90s
+turn K3 -32
 wait 30
-said TONE x0.50
-turn K4 -64
+said REVERB TONE x0.50
+turn K1 5
 wait 30
-said LEVEL x0.00
-turn K4 64
+expect droom0 96
+turn ALGO -64
 wait 30
-said LEVEL x1.00
-turn K3 1
+said MASTER REVERB 0
+turn ALGO 64
+wait 30
+said MASTER REVERB 64
+turn K4 1
 wait 30
 expect droom2 65
 wait 3000
 shot droom.png
+tap FX
+wait 30
+expect page 59
 reboot
 wait 1000
 expect droom0 96

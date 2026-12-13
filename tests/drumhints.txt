@@ -20,9 +20,6 @@ hint HOME tap: Piano Something 368X
 wait 2000
 tap FX
 wait 30
-hint FX tap: Drum Room
-tap FX
-wait 30
 hint FX tap: Pattern Info
 tap FX
 wait 30
@@ -30,6 +27,9 @@ hint FX tap: Song Info
 tap FX
 wait 30
 hint FX tap: Drum Mods
+tap FX
+wait 30
+hint FX tap: Pattern Info
 tap GLO
 wait 30
 hint GLO tap: CC Channels, hold: RND Synth Companion

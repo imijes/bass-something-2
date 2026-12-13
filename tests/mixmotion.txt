@@ -27,6 +27,12 @@ tap SEL
 wait 30
 tap SEL
 wait 30
+tap SEL
+wait 30
+tap SEL
+wait 30
+tap SEL
+wait 30
 expect page 62
 expect mix_pan0 64
 press REC
