@@ -1,0 +1,29 @@
+# The motion recorder's clock locked to the drums' own time (dt_abs + dt_pos), however long they run: a float's count
+# slid against them over minutes (the loop out of step with the song). tools/build.py bs2 --host, then from the
+# repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/modrift.txt bs2/build/host
+bank_init
+wait 600
+listen
+tap HOME
+wait 3000
+expect drum 1
+tap REC
+wait 30
+tap PLAY
+wait 300
+tapkey w4 100
+wait 30
+tap REC
+wait 30
+wait 2000
+expect dt_run 1
+expect mo_drift >-10
+expect mo_drift <10
+wait 600000
+expect mo_drift >-10
+expect mo_drift <10
+wait 600000
+expect mo_drift >-10
+expect mo_drift <10
+expect mo_pos >40000
