@@ -1,0 +1,35 @@
+# PLAY on MIX HOME is the drums' RUN/STOP, as on their own pages (a hit recorded on the drums' HOME first: an empty
+# pattern won't run). tools/build.py bs2 --host, then from the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/mixplay.txt bs2/build/host
+bank_init
+wait 600
+listen
+tap HOME
+wait 3000
+expect drum 1
+tap REC
+wait 30
+tap PLAY
+wait 300
+tapkey w4 100
+wait 30
+tap REC
+wait 30
+tap PLAY
+wait 100
+expect dt_run 0
+tap HOME
+wait 700
+tap HOME
+wait 700
+tap HOME
+wait 700
+tap HOME
+wait 2000
+expect page 59
+tap PLAY
+wait 300
+expect dt_run 1
+tap PLAY
+wait 300
+expect dt_run 0

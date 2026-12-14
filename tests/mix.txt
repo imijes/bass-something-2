@@ -135,6 +135,32 @@ key 14 down 100
 wait 30
 key 14 up
 said DRUMS SOLO OFF
+# D4 mutes the reverb, D5 solos it (the instruments' sends kept on: the reverb heard alone); E4 nothing
+key 9 down 100
+wait 30
+key 9 up
+said REVERB MUTED
+expect mix_mute 32
+wait 600
+key 9 down 100
+wait 30
+key 9 up
+said REVERB ON
+key 21 down 100
+wait 30
+key 21 up
+said REVERB SOLO ON
+expect mix_solo 32
+wait 600
+key 21 down 100
+wait 30
+key 21 up
+said REVERB SOLO OFF
+wait 600
+key 11 down 100
+wait 30
+key 11 up
+said MIX KEYS MUTE F3-D4, SOLO F4-D5
 # FEEDBACK (BEASTIE's K1, SEL's view after PAN): low, nothing of its own; near full, it rings by itself with nothing
 # playing; off, silent again
 tap SEL

@@ -132,6 +132,10 @@ typedef struct {
     uint8_t mix_treb[4], mix_bass[4];    /* MIX CHANNELS' TREBLE and BASS, by MX_*: 64 flat, 0 -15 dB .. 127 +15 dB */
     uint8_t mix_rev[4];                  /* MIX CHANNELS' REVERB, by MX_*: each channel's send into the room (squared: 64
                                           * the drums' and the piano's as they were before it, 127 four times; 0 none) */
+    uint8_t rv_type;                     /* MIX REVERB's TYPE (RV_*: 0 ROOM, as before it) */
+    uint8_t rv_par[4][3];                /* each other type's K2-K4 (PLATE, HALL, CHAMBER, GATED; ROOM's droom[0..2]), 64
+                                          * its default */
+    uint8_t rv_spare[3];
 } settings_t;
 /* GLO RMI's ROUTE: the RMI's notes (its keys, its channel's) into the bass, as its keys; what the bass plays (its
  * keys, its arp, its sequencer) on the RMI too. One hop: a note routed is never routed again, nor sent out, so BOTH
@@ -169,6 +173,7 @@ static uint32_t ms_stamp(void) { return (plat_ms() - 1u) | 1u; }
 #define SET_V17_SIZE offsetof(settings_t, mix_lvl)   /* the record before the Bestie's levels */
 #define SET_V18_SIZE offsetof(settings_t, mix_duck)  /* the record before the kick's duck */
 #define SET_V19_SIZE offsetof(settings_t, mix_treb)  /* the record before the 850's tone and reverb sends */
+#define SET_V20_SIZE offsetof(settings_t, rv_type)   /* the record before MIX REVERB's types */
 enum { CH_OFF = 0, CH_ALL = 17 };
 enum { CLK_AUTO, CLK_INT, CLK_EXT, NCLK };   /* MIDI clock followed when it comes; never; always (none: stopped) */
 enum { VC_SOFT, VC_NORMAL, VC_HARD, VC_OFF, NVC };   /* (OFF last: a stored setting keeps its curve) */
@@ -1671,7 +1676,7 @@ static float mx_lvl_g(uint32_t v)
 static void mx_aim(float a[NMX][2])          /* the strips' gains as MIX HOME sets them: muted 0, soloed alone; a pan
                                               * a balance (the middle each side whole, as before MIX HOME) */
 {
-    const uint32_t solo = set.mix_solo & 31u;
+    const uint32_t solo = set.mix_solo & 63u;
     uint32_t c;
     for (c = 0; c < NMX; c++) {
         const int on = solo ? (int)(solo >> c & 1u) : !(set.mix_mute >> c & 1u);
@@ -1711,29 +1716,38 @@ static float se_k[4];                        /* each send's gain on its instrume
 static float eq_gb[4], eq_gt[4];             /* MIX CHANNELS' BASS and TREBLE as the mix last had them (gain less 1) */
 static float eq_db(int32_t v) { return (float)(v - 64) * (MX_EQ_DB / (v > 64 ? 63.0f : 64.0f)); }   /* (-15 .. +15 dB) */
 static float eq_gain(uint8_t v) { return v == 64u ? 0.0f : fm_db2lin(eq_db(v)) - 1.0f; }
+#define MK_REV 5u                            /* the reverb's bit in MIX HOME's mutes and solos (the strips' MX_*) */
+static int mk_sends(uint32_t x)              /* instrument x's sends into the effects on: not muted, and no other instrument
+                                              * soloed (a solo of the echo or the reverb alone leaves them on: the effect
+                                              * heard alone) */
+{
+    const uint32_t si = set.mix_solo & 15u;
+    return !(set.mix_mute >> x & 1u) && (!si || (si >> x & 1u));
+}
+static float mk_room_on(void)                /* the reverb's return: muted, or another soloed, off */
+{
+    const uint32_t solo = set.mix_solo & 63u;
+    return (solo ? solo >> MK_REV & 1u : !(set.mix_mute >> MK_REV & 1u)) ? 1.0f : 0.0f;
+}
 static float room_k[4];                      /* the room's sends now: the drums', the piano's, the organ's, the bass's
                                               * (room_aim's, across the block) */
 static void room_aim(float k[4])             /* each instrument's room send: its REVERB (MIX CHANNELS'), squared; off while
                                               * MIX HOME mutes it, or solos another (no room heard of what isn't playing) */
 {
     static const uint8_t STRIP[4] = {MX_DRUMS, MX_PIANO, MX_ORGAN, MX_BASS};
-    const uint32_t solo = set.mix_solo & 31u;
     uint32_t c;
     for (c = 0; c < 4u; c++) {
         const float v = (float)set.mix_rev[STRIP[c]] * (1.0f / 64.0f);
-        k[c] = (solo ? solo >> STRIP[c] & 1u : !(set.mix_mute >> STRIP[c] & 1u)) ? v * v : 0.0f;
+        k[c] = mk_sends(STRIP[c]) ? v * v : 0.0f;
     }
 }
 static void se_send_aim(float k[4], const float lv[4])   /* each send: its own level; POST its instrument's level lv and
                                               * MIX HOME's mute or solo after it too, PRE neither */
 {
     static const uint8_t STRIP[4] = {MX_BASS, MX_DRUMS, MX_PIANO, MX_ORGAN};
-    const uint32_t solo = set.mix_solo & 31u;
     uint32_t c;
     for (c = 0; c < 4u; c++) {
-        const uint32_t x = STRIP[c];
-        const int on = solo ? (int)(solo >> x & 1u) : !(set.mix_mute >> x & 1u);
-        k[c] = se_send_g[c] * (set.se_pre[c] ? 1.0f : on ? lv[c] : 0.0f);
+        k[c] = se_send_g[c] * (set.se_pre[c] ? 1.0f : mk_sends(STRIP[c]) ? lv[c] : 0.0f);
     }
 }
 /* ECHO VOICE: the engine's voicing to taste, each encoder a constant's scale, 64 as modelled; kept with the GLO
@@ -1760,14 +1774,62 @@ static float sv_val(uint32_t k)              /* encoder k's: the scale (drip: th
 }
 /* DRUM ROOM: the room (bs2_fx.c) to taste, K1..K4 its time, walls, input and level, 64 as modelled; kept with the GLO
  * settings (set.droom) */
-static const char *const DR_NAME[4] = {"DECAY", "TONE", "INPUT TONE", "LEVEL"};
-static float dr_val(uint32_t i)              /* knob K1 + i's: the time in s, the steps, the level */
+static const char *const RV_NAME[NRV] = {"ROOM", "PLATE", "HALL", "CHAMBER", "GATED"};
+static const char *const RV_PN[NRV][3] = {{"DECAY", "TONE", "INPUT TONE"}, {"DECAY", "DAMPING", "PRE-DELAY"},
+                                          {"DECAY", "SIZE", "PRE-DELAY"}, {"DECAY", "TONE", "EARLY"},
+                                          {"LENGTH", "TONE", "DENSITY"}};
+static const float RV_GAIN[NRV] = {1.0f, 1.0f, 0.85f, 0.42f, 0.2f};   /* (each type's level, to the room's: by ear and
+                                              * measure, the gated's long held tail brought down) */
+static uint32_t rv_type(void) { return set.rv_type < NRV ? set.rv_type : RV_ROOM; }
+static uint8_t *rv_ref(uint32_t i)           /* the type's K2 + i (ROOM's: DRUM ROOM's as it was, droom) */
 {
-    const float v = (float)set.droom[i];
-    return i == 3u ? FX_ROOM_WET * v / 64.0f
-                   : fm_exp2f((v - 64.0f) / 32.0f) * (i == 0u ? FX_ROOM_RT : i == 1u ? 1.0f - FX_ROOM_DAMP : FX_ROOM_IN);
+    const uint32_t t = rv_type();
+    return t == RV_ROOM ? &set.droom[i] : &set.rv_par[t - 1u][i];
 }
-static void dr_apply(void) { fx_room_set(dr_val(0), fm_minf(dr_val(1), 1.0f), dr_val(2), dr_val(3)); }
+static float rv_x(uint32_t i) { return fm_exp2f(((float)*rv_ref(i) - 64.0f) / 32.0f); }   /* x0.25 .. x1 (64) .. x4 */
+static float rv_u(uint32_t i) { return (float)*rv_ref(i) * (1.0f / 127.0f); }             /* 0 .. 1 */
+static float rv_pre_ms(void) { const float u = rv_u(2); return 100.0f * u * u; }        /* 0 .. 25 (64) .. 100 ms */
+static float rv_gate_ms(void) { return 60.0f + 540.0f * rv_u(0); }                       /* 60 .. 330 (64) .. 600 ms */
+static float rv_val(uint32_t i)              /* what K2 + i shows: DECAY's seconds, a tone's x, a share 0..1, ms */
+{
+    const uint32_t t = rv_type();
+    if (i == 0u)
+        return t == RV_GATED ? rv_gate_ms() : rv_x(0) * (t == RV_ROOM ? FX_ROOM_RT : t == RV_PLATE ? 1.8f
+                                                         : t == RV_HALL ? 3.0f : 1.2f);
+    if (i == 2u && (t == RV_PLATE || t == RV_HALL))
+        return rv_pre_ms();
+    if ((i == 1u && t == RV_HALL) || (i == 2u && (t == RV_CHAMBER || t == RV_GATED)))
+        return t == RV_HALL ? 0.5f + 0.5f * rv_u(1) : rv_u(2);
+    return rv_x(i);                          /* (TONE, DAMPING, INPUT TONE) */
+}
+static void dr_apply(void)                   /* MIX REVERB's type and knobs, MASTER REVERB its level, to the bus */
+{
+    const uint32_t t = rv_type();
+    fx_rv_t c = {t, 1.0f, 0.3f, 0.25f, FX_ROOM_WET * (float)set.droom[3] / 64.0f * RV_GAIN[t], 0.6f, 1.0f, 0.0f, 0.0f, 0u,
+                 0u};
+    switch (t) {
+    case RV_ROOM:                            /* (as it was) */
+        c.rt = rv_val(0), c.damp = fm_minf((1.0f - FX_ROOM_DAMP) * rv_x(1), 1.0f), c.in_k = FX_ROOM_IN * rv_x(2);
+        break;
+    case RV_PLATE:                           /* (bright, dense, swept; DAMPING up: darker) */
+        c.rt = rv_val(0), c.damp = fm_minf(0.5f / rv_x(1), 1.0f), c.in_k = 0.5f, c.ap = 0.72f, c.mdep = 6.0f;
+        c.pre = (uint32_t)(rv_pre_ms() * (BS2_RATE / 1000.0f));
+        break;
+    case RV_HALL:
+        c.rt = rv_val(0), c.size = rv_val(1), c.damp = 0.3f, c.in_k = 0.25f, c.ap = 0.65f, c.mdep = 12.0f;
+        c.pre = (uint32_t)(rv_pre_ms() * (BS2_RATE / 1000.0f));
+        break;
+    case RV_CHAMBER:
+        c.rt = rv_val(0), c.damp = fm_minf(0.2f * rv_x(1), 1.0f), c.in_k = 0.15f, c.ap = 0.55f, c.early = rv_val(2);
+        break;
+    default:                                 /* GATED: a long dense tail, cut */
+        c.rt = 2.5f, c.damp = fm_minf(0.3f * rv_x(1), 1.0f), c.in_k = 0.4f, c.ap = 0.4f + 0.35f * rv_u(2);
+        c.glen = (uint32_t)(rv_gate_ms() * (BS2_RATE / 1000.0f));
+        break;
+    }
+    c.pre = c.pre > FX_PRE_N ? FX_PRE_N : c.pre;
+    fx_room_cfg(&c);
+}
 static void se_apply(void)
 {
     static const float BEATS[5] = {0.5f, 1.0f / 3.0f, 0.25f, 1.0f / 6.0f, 0.125f};
@@ -2294,6 +2356,9 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
             mp.eqb[i][0] = eq_gb[i], mp.eqt[i][0] = eq_gt[i];
             eq_gb[i] = mp.eqb[i][1] = eq_gain(set.mix_bass[i]), eq_gt[i] = mp.eqt[i][1] = eq_gain(set.mix_treb[i]);
         }
+        static float rv_on = 1.0f;           /* (the reverb's return: MIX HOME's mute and solo, faded across a block) */
+        const float rv0 = rv_on, drv = (mk_room_on() - rv0) / (float)n;
+        rv_on = mk_room_on();
         for (i = 0; i < n; i++) {            /* the strips' sources, the USB audio's stems (the mix: mx_block, after) */
 #if BS2_B3
             const float gi = g0 + dg * (float)i, rp = rmi_buf[i] * rvp * gi, op = b3_mid[i] * ovp * gi, r = rp * ilv[2],
@@ -2312,7 +2377,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                                     : fx_take(i, mix_send[i] + (r * rm_k + o * om_k + mix_bass[i] * bm_k) * room_test,
                                               mix_se[i] + rp * se_k[2] + op * se_k[3], &e);
             mx_src[MXS_BASS][i] = mix_bass[i], mx_src[MXS_DRUMS][i] = mix_pre[i] - mix_bass[i], mx_src[MXS_PIANO][i] = r;
-            mx_src[MXS_ORGL][i] = o + sd, mx_src[MXS_ORGR][i] = o - sd, mx_src[MXS_ECHO][i] = e, mx_src[MXS_ROOM][i] = ret - e;
+            mx_src[MXS_ORGL][i] = o + sd, mx_src[MXS_ORGR][i] = o - sd, mx_src[MXS_ECHO][i] = e, mx_src[MXS_ROOM][i] = (ret - e) * (rv0 + drv * (float)i);
             if (u && !ur)                    /* (the ring wrapped: from here) */
                 u = plat_usb_ch(usb_off + i, &ur);
             if (u && !stems) {               /* (silence, not the ring's old samples again) */
@@ -2512,6 +2577,7 @@ static void settings_defaults(settings_t *s)
                                               * piano in it, the bass and the organ not) */
     memset(s->mix_bass, 64, sizeof s->mix_bass);
     s->mix_rev[MX_DRUMS] = s->mix_rev[MX_PIANO] = 64;
+    memset(s->rv_par, 64, sizeof s->rv_par);   /* (MIX REVERB's other types: each as voiced) */
     s->magic = SET_MAGIC;
     s->octave = 0;
     s->slot = 0;
@@ -2611,7 +2677,7 @@ _Static_assert(offsetof(patch_t, env_trig) == BANK_V10_PSIZE, "version 10's: 11'
 _Static_assert(offsetof(patch_t, lfo_delay) == BANK_V11_PSIZE, "version 11's: 12's without the LFOs' delay on");
 _Static_assert(offsetof(patch_t, ofm) == BANK_V12_PSIZE, "version 12's: 13's without Osc Filter Mod on");
 _Static_assert(sizeof(settings_t) <= PLAT_STORE_MAX, "the settings fit a store object");
-_Static_assert(sizeof(settings_t) == SET_V19_SIZE + 12u, "the settings end with no padding");
+_Static_assert(sizeof(settings_t) == SET_V20_SIZE + 16u, "the settings end with no padding");
 _Static_assert(offsetof(settings_t, mw_amt[3]) < 256u, "every setting a param_t's offset (a byte) reaches");
 static bank_t bank[NBANKP] PLAT_POOL;
 #define BANK_P(s) (bank[(s) / NPSLOT].p[(s) % NPSLOT])   /* slot s's patch */
@@ -5805,7 +5871,7 @@ static uint8_t *mo_mix_ref(uint32_t j)       /* MIX HOME's value j (MO_NMIX's or
     static uint8_t *const LV[4] = {&set.bvol_off, &dt.master, &set.rvol_off, &set.se_vol_off};
     static uint8_t *const MS[6] = {&set.mix_fb, &set.mix_tone, &set.mix_odrive, &set.mix_ceil, &set.mix_mute, &set.mix_solo};
     return j < 4u ? LV[j] : j < 9u ? &set.mix_pan[j - 4u] : j < 14u ? &set.mix_drive[j - 9u] : j < 20u ? MS[j - 14u]
-         : j < 24u ? &set.mix_treb[j - 20u] : j < 28u ? &set.mix_bass[j - 24u] : j < 32u ? &set.mix_rev[j - 28u] : &set.droom[j - 32u];
+         : j < 24u ? &set.mix_treb[j - 20u] : j < 28u ? &set.mix_bass[j - 24u] : j < 32u ? &set.mix_rev[j - 28u] : j < 35u ? rv_ref(j - 32u) : &set.droom[3];
 }
 static uint8_t *mo_ref(uint32_t g)           /* value g's */
 {
@@ -6702,7 +6768,7 @@ static uint32_t btn_live(void)
                    both = 1u << B_SEL | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | oct;
     if (MIX_PAGE(ui.page))                   /* (MIX HOME's: SEL its panels, FX MIX REVERB, HOME, GLO, REC; the octaves only for the keys a lock
                                               * holds to an instrument) */
-        return 1u << B_SEL | 1u << B_FX | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | (ui.klock && ui.klock != KI_MIX + 1u ? oct : 0u);   /* (REC: the motion
+        return 1u << B_SEL | 1u << B_FX | 1u << B_HOME | 1u << B_GLO | 1u << B_REC | 1u << B_PLAY | (ui.klock && ui.klock != KI_MIX + 1u ? oct : 0u);   /* (REC: the motion
                                               * recorder's) */
     if (!ui.rmi || ui.drum || RND_PAGE(ui.page))
         return all;
@@ -7170,8 +7236,9 @@ static void input(void)
     else if (ui.rmi && !ui.drum)             /* (the piano's part: PLAY lit as it plays, REC as it records) */
         leds_out(btn | (dq.dirty ? 1u << B_SAVE : 0u) | (uint32_t)(dq.run && !pq.mute) << B_PLAY
                   | (uint32_t)(pq.rec != 0u) << B_REC, keys | lit);
-    else if (MIX_PAGE(ui.page))               /* (MIX HOME: its keys lit as they play, its mutes and solos: lit) */
-        leds_out(btn, keys | lit);
+    else if (MIX_PAGE(ui.page))               /* (MIX HOME: its keys lit as they play, its mutes and solos: lit; PLAY the
+                                              * drums', their beat) */
+        leds_out(btn | (uint32_t)dt_play_light() << B_PLAY, keys | lit);
     else if (ui.page == PG_HOME)             /* (BASS HOME: the bass's part, as the piano's) */
         leds_out(btn | (set_dirty ? 1u << B_SAVE : 0u) | (uint32_t)patch.arp_on << B_ARP | (uint32_t)(dq.run && !pq.mute) << B_PLAY
                   | (uint32_t)(pq.rec != 0u) << B_REC | below << B_OCTDN | above << B_OCTUP, keys | lit);
@@ -8791,34 +8858,49 @@ static void sv_text(uint32_t k, char *t)     /* "x1.25", "0.60" */
     t[__builtin_strlen(t) + 1] = (char)('0' + c % 10);
     t[__builtin_strlen(t)] = (char)('0' + c / 10 % 10);
 }
-static void dr_text(uint32_t k, char *t)     /* DECAY "0.45s", the rest "x1.00" */
+static void dr_text(uint32_t k, char *t)     /* K2 + (k - K1)'s: DECAY "0.45s", a tone "x1.00", a share "50%", "25MS" */
 {
-    const uint32_t i = k - EN_K1;
-    const float base = i == 0u ? 1.0f : i == 1u ? 1.0f - FX_ROOM_DAMP : i == 2u ? FX_ROOM_IN : FX_ROOM_WET;
-    const int32_t c = (int32_t)(dr_val(i) / base * 100.0f + 0.5f);
+    const uint32_t i = k - EN_K1, ty = rv_type();
+    const float v = rv_val(i);
+    const char *const n = RV_PN[ty][i];
     t[0] = 0;
-    if (i)
-        text_cat(t, "x");
-    int_text(c / 100, t + __builtin_strlen(t));
-    text_cat(t, ".");
-    t[__builtin_strlen(t) + 2] = 0;
-    t[__builtin_strlen(t) + 1] = (char)('0' + c % 10);
-    t[__builtin_strlen(t)] = (char)('0' + c / 10 % 10);
-    if (!i)
-        text_cat(t, "s");
+    if (n[0] == 'P' || n[0] == 'L') {        /* (PRE-DELAY, LENGTH: ms) */
+        int_text((int32_t)(v + 0.5f), t);
+        text_cat(t, "MS");
+        return;
+    }
+    if (n[0] == 'S' || n[0] == 'E' || (n[0] == 'D' && n[2] == 'N')) {   /* (SIZE, EARLY, DENSITY: a share) */
+        int_text((int32_t)(v * 100.0f + 0.5f), t);
+        text_cat(t, "%");
+        return;
+    }
+    {
+        const int32_t c = (int32_t)(v * 100.0f + 0.5f);
+        if (i)
+            text_cat(t, "x");
+        int_text(c / 100, t + __builtin_strlen(t));
+        text_cat(t, ".");
+        t[__builtin_strlen(t) + 2] = 0;
+        t[__builtin_strlen(t) + 1] = (char)('0' + c % 10);
+        t[__builtin_strlen(t)] = (char)('0' + c / 10 % 10);
+        if (!i)
+            text_cat(t, "s");
+    }
 }
 /* DRUM ROOM: the room the drums ring in, on a plate as DRUM MODS (FX again on it) */
 static void droom_draw(void)
 {
     uint32_t i;
     char t[12];
+    const uint32_t ty = rv_type();
     plate("MIX SOMETHING");
     dymo(120, 30, "REVERB", RGB(235, 235, 235));
-    for (i = 0; i < 3u; i++) {               /* (K2-K4, the right's: K1 free, right to left's rule; its LEVEL MASTER
+    mod_knob(10 + 220 / 8, 86, 16, ty, NRV - 1u, 0u, EN_K1, "TYPE", RV_NAME[ty]);   /* (K1 the type; its LEVEL MASTER
                                               * REVERB, ALGO) */
+    for (i = 0; i < 3u; i++) {               /* (K2-K4: the type's own) */
         const int32_t cx = 10 + 220 * (2 * (int32_t)i + 3) / 8;
         dr_text(EN_K1 + i, t);
-        mod_knob(cx, 86, 16, set.droom[i], 127, 0u, EN_K2 + i, DR_NAME[i], t);
+        mod_knob(cx, 86, 16, *rv_ref(i), 127, 0u, EN_K2 + i, RV_PN[ty][i], t);
     }
 }
 static void svoice_draw(void)
@@ -8845,7 +8927,7 @@ static void svoice_draw(void)
  * the room's DECAY, TONE, INPUT TONE on K2-K4. HOME: K1-K4 the channels' VOLUME (in on MIX CHANNELS). SEL its views in turn: MIX
  * CHANNELS' VOLUME, TREBLE, BASS, REVERB; MIX MODS' SPACE, PAN, BEASTIE, DUCK; MIX MASTER; K1-K4 the column's.
  * Channels 1-4's rockers IN as they sound (a solo puts the others OUT, over their mutes). Its keys: F3 G3 A3 B3 C4 mute
- * the strips, an octave up solo them (KEYBOARD LOCK held: the keys the locked instrument's) */
+ * the strips and the reverb, an octave up solo them (MK_MUTE, MK_SOLO; KEYBOARD LOCK held: the keys the locked instrument's) */
 static const char *const MX_NAME[NMX] = {"BASS", "DRUMS", "PIANO", "ORGAN", "ECHO"};
 enum { MC_VOL, MC_TRE, MC_BAS, MC_REV, NMC };   /* MIX CHANNELS' columns (SEL) */
 enum { MM_SPACE, MM_PAN, MM_BUS, MM_DUCK, NMM };                /* MIX MODS' (the strips' own drives retired: the Bestie's overdrive is
@@ -8857,7 +8939,11 @@ static uint8_t *mm_ref(uint32_t j)
 {
     return j == 0u ? &set.mix_fb : j == 1u ? &set.mix_tone : j == 2u ? &set.mix_odrive : &set.mix_ceil;
 }
-static const uint8_t MX_KEY[NMX] = {0, 2, 4, 6, 7};
+#define NMK 6u                               /* MIX HOME's keys: the five strips' and the reverb's (bit 5 of the mutes and
+                                              * solos: MK_REV) */
+static const char *const MK_NAME[NMK] = {"BASS", "DRUMS", "PIANO", "ORGAN", "ECHO", "REVERB"};
+static const uint8_t MK_MUTE[NMK] = {0, 2, 4, 6, 7, 9}, MK_SOLO[NMK] = {12, 14, 16, 18, 19, 21};   /* (F3 to D4; an octave up,
+                                              * F4 to D5: E4 left between) */
 static uint32_t mx_level(uint32_t c)
 {
     return c == MX_BASS ? 127u - set.bvol_off : c == MX_DRUMS ? dt.master : c == MX_PIANO ? 127u - set.rvol_off
@@ -8940,9 +9026,9 @@ static uint8_t *mx_ref(uint32_t k)           /* what K1-K4 set here: 0 VOLUME's 
     const uint32_t r = k - EN_K1;
     if (k < EN_K1 || k > EN_K4 || ui.page == PG_MMAS)
         return 0;
-    if (ui.page == PG_DROOM)                 /* (MIX REVERB: K2-K4 the room's DECAY, TONE, INPUT TONE; its level MASTER
+    if (ui.page == PG_DROOM)                 /* (MIX REVERB: K1 its TYPE, mix_knob's; K2-K4 the type's; its level MASTER
                                               * REVERB) */
-        return r >= 1u ? &set.droom[r - 1u] : 0;
+        return r >= 1u ? rv_ref(r - 1u) : 0;
     if (ui.page != PG_MMOD)
         return ui.page != PG_MCH || ui.mview == MC_VOL ? &set.mix_lvl[r] : ui.mview == MC_TRE ? &set.mix_treb[r]
              : ui.mview == MC_BAS ? &set.mix_bass[r] : &set.mix_rev[r];
@@ -8960,7 +9046,7 @@ static void mx_title(uint32_t k, char *n)     /* knob k's name, as said */
     else if (k == EN_PRESET)
         text_cat(n, "MASTER SPACE");
     else if (ui.page == PG_DROOM)
-        text_cat(n, "REVERB "), text_cat(n, DR_NAME[r - 1u]);
+        text_cat(n, "REVERB "), text_cat(n, r ? RV_PN[rv_type()][r - 1u] : "TYPE");
     else if (ui.page != PG_MMOD)
         text_cat(n, MX_NAME[r]), text_cat(n, MC_SAY[ui.page == PG_MCH ? ui.mview : MC_VOL]);
     else if (ui.mmod == MM_BUS)
@@ -8980,6 +9066,8 @@ static int mix_knob(uint32_t k, int32_t e)
         set.droom[3] = (uint8_t)clamp((int32_t)set.droom[3] + e, 0, 127);
     else if (k == EN_PRESET)                 /* MASTER SPACE: the echo's return, its own volume */
         mx_level_set(MX_ECHO, (int32_t)mx_level(MX_ECHO) + e);
+    else if (ui.page == PG_DROOM && k == EN_K1)   /* (the TYPE: a click a type) */
+        set.rv_type = (uint8_t)clamp((int32_t)rv_type() + (e > 0 ? 1 : e < 0 ? -1 : 0), 0, NRV - 1);
     else if ((v = mx_ref(k)) != 0)
         *v = (uint8_t)clamp((int32_t)*v + e, 0, 127);
     else
@@ -8992,19 +9080,19 @@ static int mix_knob(uint32_t k, int32_t e)
 static void mix_key(uint32_t k)
 {
     uint32_t c, b;
-    for (c = 0; c < NMX && MX_KEY[c] != k % 12u; c++)
+    for (c = 0; c < NMK && MK_MUTE[c] != k && MK_SOLO[c] != k; c++)
         ;
-    if (c == NMX || k >= 24u) {
-        app_say("MIX KEYS", "F TO C MUTE, AN OCTAVE UP SOLO");
+    if (c == NMK) {
+        app_say("MIX KEYS", "MUTE F3-D4, SOLO F4-D5");
         return;
     }
     b = 1u << c;
-    if (k >= 12u) {
+    if (MK_SOLO[c] == k) {
         set.mix_solo = (uint8_t)(set.mix_solo ^ b);
-        app_say(MX_NAME[c], set.mix_solo & b ? "SOLO ON" : "SOLO OFF");
+        app_say(MK_NAME[c], set.mix_solo & b ? "SOLO ON" : "SOLO OFF");
     } else {
         set.mix_mute = (uint8_t)(set.mix_mute ^ b);
-        app_say(MX_NAME[c], set.mix_mute & b ? "MUTED" : "ON");
+        app_say(MK_NAME[c], set.mix_mute & b ? "MUTED" : "ON");
     }
     ui.redraw = 1;
 }
@@ -9023,7 +9111,11 @@ static int mix_val_text(uint32_t k, char *t)   /* what knob k sets here, as its 
         int_text(k == EN_ALGO ? (int32_t)set.droom[3] : (int32_t)mx_level(MX_ECHO), t);
         return 1;
     }
-    if (ui.page == PG_DROOM) {               /* (K2-K4: DECAY, TONE, INPUT TONE, right to left's rule: K1 free) */
+    if (ui.page == PG_DROOM) {               /* (K1 the TYPE; K2-K4 the type's) */
+        if (k == EN_K1) {
+            text_cat(t, RV_NAME[rv_type()]);
+            return 1;
+        }
         if (k < EN_K1 + 1u || k > EN_K4)
             return 0;
         dr_text(k - 1u, t);
@@ -9098,7 +9190,11 @@ static const char *mix_hint(uint32_t k)       /* its knobs' hints, by the page a
                                             "Organ bass: noon flat"},
                                            {"Bass into the reverb", "Drums into the reverb", "Piano into the reverb",
                                             "Organ into the reverb"}};
-    static const char *const HR[3] = {"Reverb's tail length", "The tail's brightness", "Brightness into the reverb"};
+    static const char *const HR[NRV][3] = {{"Reverb's tail length", "The tail's brightness", "Brightness into the reverb"},
+                                           {"Reverb's tail length", "Higher: a darker plate", "The wait before it"},
+                                           {"Reverb's tail length", "The hall's size", "The wait before it"},
+                                           {"Reverb's tail length", "The tail's brightness", "Its first reflections"},
+                                           {"How long the gate holds", "The burst's brightness", "Its thickness"}};
     static const char *const HM[NMM][4] = {{"Bass into the Space Echo", "Drums into the Space Echo", "Piano into the Space Echo",
                                             "Organ into the Space Echo"},
                                            {"Bass pan", "Drums pan", "Piano pan", "Organ pan"},
@@ -9111,7 +9207,8 @@ static const char *mix_hint(uint32_t k)       /* its knobs' hints, by the page a
     if (k == EN_PRESET)
         return "Master Space: the Space Echo's return";
     if (ui.page == PG_DROOM)
-        return k >= EN_K1 + 1u && k <= EN_K4 ? HR[k - EN_K1 - 1u] : 0;
+        return k == EN_K1 ? "Reverb type: room, plate, hall, chamber, gated"
+             : k >= EN_K1 + 1u && k <= EN_K4 ? HR[rv_type()][k - EN_K1 - 1u] : 0;
     if (k < EN_K1 || k > EN_K4 || ui.page == PG_MMAS)
         return 0;
     return ui.page == PG_MMOD ? HM[ui.mmod][k - EN_K1] : HC[ui.page == PG_MCH ? ui.mview : MC_VOL][k - EN_K1];
@@ -9144,14 +9241,17 @@ static void mix_button(uint32_t k)
     }
     else if (k == B_SAVE)
         app_say("MIX", "KEEPS ITSELF");
+    else if (k == B_PLAY)                    /* (the drums' RUN/STOP, as on their pages: their pattern or song, TRANSPORT
+                                              * and the parts with them) */
+        dt_button(B_PLAY);
     else
         app_say("MIX", "SEL: ITS PANELS");
 }
 static uint32_t mix_lights(void)             /* its keys lit: a strip's mute key while it plays, its solo key while soloed */
 {
     uint32_t c, l = 0;
-    for (c = 0; c < NMX; c++)
-        l |= (uint32_t)!(set.mix_mute >> c & 1u) << MX_KEY[c] | (uint32_t)(set.mix_solo >> c & 1u) << (MX_KEY[c] + 12u);
+    for (c = 0; c < NMK; c++)
+        l |= (uint32_t)!(set.mix_mute >> c & 1u) << MK_MUTE[c] | (uint32_t)(set.mix_solo >> c & 1u) << MK_SOLO[c];
     return l;
 }
 /* MIX HOME as the Mix Something 850: the front of a 1970s powered mixer as the user's photos have it (photo 1, at 1000 px
@@ -9305,7 +9405,7 @@ static void mix_draw(void)
         droom_draw();
         return;
     }
-    const uint32_t solo = set.mix_solo & 31u, home = ui.page == PG_MHOME;
+    const uint32_t solo = set.mix_solo & 63u, home = ui.page == PG_MHOME;
     const float gr = lim_g < 0.999f ? -6.0206f * fm_log2f(lim_g) : 0.0f;
     int32_t x, y, x1, y1;
     cv_rect(0, 0, 240, TALL_H, P_BG);
@@ -12997,6 +13097,10 @@ int app_expect(const char *what, int *got)
         *got = set.route;
     else if (!strncmp(what, "se_voice", 8) && what[8] >= '0' && what[8] <= '6' && !what[9])   /* ECHO VOICE's, by encoder */
         *got = set.se_voice[what[8] - '0'];
+    else if (!strcmp(what, "rv_type"))       /* MIX REVERB's TYPE */
+        *got = set.rv_type;
+    else if (!strncmp(what, "rv", 2) && what[2] >= '0' && what[2] <= '2' && !what[3])   /* its K2.. as the type has them */
+        *got = *rv_ref((uint32_t)(what[2] - '0'));
     else if (!strncmp(what, "droom", 5) && what[5] >= '0' && what[5] <= '3' && !what[6])   /* DRUM ROOM's, K1.. */
         *got = set.droom[what[5] - '0'];
     else if (!strcmp(what, "pq_n"))          /* the piano's part: the pattern's events, recording, off */

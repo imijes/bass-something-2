@@ -309,3 +309,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-13 | 0b69fe1+ | Organ: b3_job's noises called once (inlined three times before): RAM code -3,324 B (.ram_text 29,268 of 32,768), bit-identical | 525,648 | -3,324 | 55,916 | 68,784 | +0 | 29,520 | 322,564 |
 | 2026-12-13 | 3e9d3db+ | Bass voice: one ladder call, Osc Filter Mod picking its coefficients (bit-identical): RAM code -100 B (.ram_text 29,168) | 525,548 | -100 | 56,016 | 68,784 | +0 | 29,520 | 322,564 |
 | 2026-12-13 | 8fbb54c+ | MIX HOME: the output's meter (L/R peak after the limiter, 14 LEDs of 3 dB, red a true over) under CEILING and LIMIT | 526,024 | +476 | 55,540 | 68,808 | +24 | 29,496 | 322,564 |
+| 2026-12-13 | af2f51d+ | MIX REVERB's types (ROOM, PLATE, HALL, CHAMBER, GATED: one engine, the 26 KB buffer shared; PRE-DELAY 100 ms 16-bit), the reverb's mute and solo (D4, D5), PLAY on MIX the drums' | 528,444 | +2,420 | 53,120 | 68,808 | +0 | 29,496 | 331,492 |

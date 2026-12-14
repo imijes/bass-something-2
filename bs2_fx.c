@@ -31,23 +31,40 @@ FM_AI float fm_tanhf(float x);
 #define FX_IN static inline __attribute__((always_inline))
 #include "bs2_se.c"                          /* the Space Echo */
 
-/* The room: a drum's tail is mostly the space it was played in (the 400's own samples had theirs in them), and a
- * resonator ringing on sounds a synth's. So the voices' modes ring short and a small room makes the tail, in real
- * time (not ROM time: the same room at every tuning). Two allpasses smear the hit, then four delay lines (23..41 ms)
- * fed back through a Hadamard mix, each with its walls' low pass; their sum is the room's sound. */
+/* The reverb, every instrument's (MIX REVERB): one engine, its type a layout of it. Two to four allpasses smear the
+ * input, then four delay lines fed back through a Hadamard mix, each with its walls' low pass; their sum is its sound.
+ * ROOM: a drum's tail is mostly the space it was played in, and a resonator ringing on sounds a synth's: so the voices'
+ * modes ring short and a small room (23..41 ms lines) makes the tail. PLATE: brighter, denser, two lines slowly
+ * swept; HALL: longer lines (its SIZE their share), a wider sweep; both after a pre-delay. CHAMBER: a darker room with
+ * its early reflections (the diffused input) out too. GATED: a dense short space held long, its tail cut by a gate
+ * each hit opens for its LENGTH. The types share one buffer, each laid out to fill it; a change of type clears it, on
+ * the bus's own core (fx_job), never under the reader's feet */
 #define FX_NRL 4u                            /* the delay lines */
 #define FX_NAP 4u                            /* the allpasses smearing the hit (four: two left a tin can's ring) */
-static const uint16_t FX_RL[FX_NRL + FX_NAP] = {1031, 1327, 1523, 1801, 142, 107, 379, 277};   /* lines, allpasses */
+#define FX_BUF 6587u
+static const uint16_t FX_RL[NRV][FX_NRL + FX_NAP] = {   /* lines, allpasses; each type's within FX_BUF */
+    {1031, 1327, 1523, 1801, 142, 107, 379, 277},   /* ROOM (as it was) */
+    {1117, 1301, 1559, 1747, 211, 157, 293, 199},   /* PLATE */
+    {1259, 1451, 1621, 1831, 97, 113, 131, 79},     /* HALL */
+    {1201, 1409, 1597, 1789, 113, 79, 197, 191},    /* CHAMBER */
+    {557, 683, 797, 911, 127, 97, 233, 181}};       /* GATED */
 typedef struct {
     uint16_t at, len, i;                     /* a ring in fx_room.buf: where it starts, its length, its place */
 } fx_ring_t;
 static struct {
-    float buf[1031 + 1327 + 1523 + 1801 + 142 + 107 + 379 + 277];
+    float buf[FX_BUF];
     fx_ring_t ring[FX_NRL + FX_NAP];
     float in, lp[FX_NRL], g[FX_NRL];         /* the input's filter, the walls', each line's feedback for its time */
-    float rt, damp, in_k, wet;               /* DRUM ROOM's (fx_room_set): its time, walls' step, input's step, level */
+    fx_rv_t c;                               /* as set (fx_room_cfg) */
+    uint32_t type;                           /* the type laid out (fx_room_lay); the size it has */
+    float size_at, rt_at;
     uint32_t idle;                           /* the bus asleep after this long unwoken (its tails out): twice its time */
+    float mph;                               /* the sweep's phase (0..1) */
+    float gate, gs;                          /* the gate: its gain, the input's slow level */
+    uint32_t ghold;                          /* its hold left, samples */
+    uint32_t pre_i;                          /* the pre-delay's place */
 } fx_room PLAT_POOL;
+static int16_t fx_pre[FX_PRE_N] PLAT_POOL;   /* the pre-delay (64 units a step: 90 dB under the sends' full scale) */
 
 #define FX_IDLE (fx_room.idle)
 fx_t fx PLAT_POOL;
@@ -55,30 +72,51 @@ volatile uint32_t fx_woke;
 
 fxq_t fxq PLAT_POOL;
 
-/* DRUM ROOM: its time (s), its walls' and input's low passes' steps, its level out (the main loop's: a float each, read
- * whole by the audio interrupt) */
-void fx_room_set(float rt, float damp, float in_k, float wet)
+/* MIX REVERB's (the main loop's: its words each read whole by the bus) */
+void fx_room_cfg(const fx_rv_t *c)
 {
-    uint32_t i;
-    if (rt != fx_room.rt) {
-        for (i = 0; i < FX_NRL; i++)         /* -60 dB in rt: 10^(-3 len / (rt rate)) a pass */
-            fx_room.g[i] = fm_exp2f(-3.0f * 3.321928f * (float)FX_RL[i] / (rt * BS2_RATE));
-        fx_room.rt = rt;
-        fx_room.idle = (uint32_t)(2.0f * rt * BS2_RATE);
+    fx_room.c = *c;
+    if (c->rt != fx_room.rt_at || c->size != fx_room.size_at || c->type != fx_room.type) {   /* (the lines' feedback:
+                                              * -60 dB in rt, 10^(-3 len / (rt rate)) a pass, at the lengths it will have) */
+        uint32_t i;
+        for (i = 0; i < FX_NRL; i++)
+            fx_room.g[i] = fm_exp2f(-3.0f * 3.321928f * (float)FX_RL[c->type][i] * c->size / (c->rt * BS2_RATE));
+        fx_room.rt_at = c->rt;
+        fx_room.idle = (uint32_t)(2.0f * c->rt * BS2_RATE) + c->pre;
     }
-    fx_room.damp = damp, fx_room.in_k = in_k, fx_room.wet = wet;
+}
+/* the type's lines laid out (cleared on a new type) and its size (the bus's own core: fx_job) */
+FX_HOT static void fx_room_lay(void)
+{
+    const uint32_t t = fx_room.c.type < NRV ? fx_room.c.type : RV_ROOM;
+    uint32_t i, at = 0;
+    if (t != fx_room.type) {
+        for (i = 0; i < FX_BUF; i++)
+            fx_room.buf[i] = 0.0f;
+        for (i = 0; i < FX_NRL; i++)
+            fx_room.lp[i] = 0.0f;
+        fx_room.in = 0.0f;
+    }
+    for (i = 0; i < FX_NRL + FX_NAP; i++) {
+        uint32_t len = FX_RL[t][i];
+        if (i < FX_NRL)
+            len = (uint32_t)((float)len * fx_room.c.size);
+        len = len < 16u ? 16u : len;
+        fx_room.ring[i].at = (uint16_t)at, fx_room.ring[i].len = (uint16_t)len;
+        if (t != fx_room.type || fx_room.ring[i].i >= len)
+            fx_room.ring[i].i = 0;
+        at += FX_RL[t][i];
+    }
+    fx_room.type = t, fx_room.size_at = fx_room.c.size;
 }
 
 void fx_init(void)
 {
-    uint32_t i;
-    uint16_t at = 0;
-    for (i = 0; i < FX_NRL + FX_NAP; i++) {
-        fx_room.ring[i] = (fx_ring_t){at, FX_RL[i], 0};
-        at = (uint16_t)(at + FX_RL[i]);
-    }
-    fx_room.rt = 0.0f;
-    fx_room_set(FX_ROOM_RT, 1.0f - FX_ROOM_DAMP, FX_ROOM_IN, FX_ROOM_WET);
+    const fx_rv_t c = {RV_ROOM, FX_ROOM_RT, 1.0f - FX_ROOM_DAMP, FX_ROOM_IN, FX_ROOM_WET, 0.6f, 1.0f, 0.0f, 0.0f, 0u, 0u};
+    fx_room.type = NRV;                      /* (none yet: laid out and cleared) */
+    fx_room.rt_at = 0.0f;
+    fx_room_cfg(&c);
+    PLAT_FAR(fx_room_lay)();                 /* (RAM code, from the flash's: through a far pointer) */
     fx.room = 0.0f;
     fx.idle = 0xFFFFFFFFu;
     fxq.n = fxq.rw = fxq.rr = 0;
@@ -89,23 +127,67 @@ void fx_init(void)
 /* a ring's sample now, and the ring on a sample */
 FX_IN float *fx_ring_at(fx_ring_t *r) { return &fx_room.buf[r->at + r->i]; }
 FX_IN void fx_ring_on(fx_ring_t *r) { r->i = (uint16_t)(r->i + 1u >= r->len ? 0u : r->i + 1u); }
+FX_IN float fx_ring_sw(fx_ring_t *r, float d)   /* (swept: d samples newer than its oldest, between two) */
+{
+    const uint32_t o = (uint32_t)d;
+    const float f = d - (float)o;
+    uint32_t a = r->i + o, b;
+    a = a >= r->len ? a - r->len : a;
+    b = a + 1u >= r->len ? 0u : a + 1u;
+    return fx_room.buf[r->at + a] + f * (fx_room.buf[r->at + b] - fx_room.buf[r->at + a]);
+}
 
-/* the room's next sample, from x (audio interrupt) */
+/* the reverb's next sample, from x (audio interrupt) */
 FX_IN float fx_room_next(float x)
 {
-    float y[FX_NRL], h0, h1, h2, h3, out = 0.0f;
+    const fx_rv_t *c = &fx_room.c;
+    float y[FX_NRL], h0, h1, h2, h3, out = 0.0f, e = 0.0f;
     uint32_t k;
-    x = fx_room.in += (x - fx_room.in) * fx_room.in_k;
-    for (k = FX_NRL; k < FX_NRL + FX_NAP; k++) {    /* the allpasses (0.6) */
+    if (c->glen) {                           /* the gate: a hit (the input well over its slow level) holds it open its
+                                              * LENGTH from its last loud sample */
+        const float a = fm_fabsf(x);
+        fx_room.gs += (a - fx_room.gs) * 0.0005f;
+        if (a > 3.0f * fx_room.gs + 2000.0f)
+            fx_room.ghold = c->glen;
+        {
+            const float aim = fx_room.ghold ? 1.0f : 0.0f;
+            fx_room.gate += (aim - fx_room.gate) * (aim > fx_room.gate ? 0.05f : 0.004f);
+        }
+        fx_room.ghold -= fx_room.ghold ? 1u : 0u;
+    }
+    if (c->pre) {                            /* the pre-delay (16-bit) */
+        int16_t *p = &fx_pre[fx_room.pre_i < c->pre ? fx_room.pre_i : 0u];
+        const float d = (float)*p * 64.0f, q = fm_clampf(x * (1.0f / 64.0f), -32767.0f, 32767.0f);
+        *p = (int16_t)q;
+        fx_room.pre_i = fx_room.pre_i + 1u >= c->pre ? 0u : fx_room.pre_i + 1u;
+        x = d;
+    }
+    x = fx_room.in += (x - fx_room.in) * c->in_k;
+    for (k = FX_NRL; k < FX_NRL + FX_NAP; k++) {    /* the allpasses (its diffusion) */
         float *p = fx_ring_at(&fx_room.ring[k]), t = *p;
-        *p = x + 0.6f * t;
-        x = t - 0.6f * *p;
+        *p = x + c->ap * t;
+        x = t - c->ap * *p;
         fx_ring_on(&fx_room.ring[k]);
     }
+    if (c->early > 0.0f)                     /* (the chamber's early reflections: the smeared hit itself) */
+        e = c->early * 0.06f * x;            /* (the input runs far hotter than the tail: a step back, by measure) */
+    if (c->mdep > 0.0f) {                    /* the plate's and the hall's sweep: two lines read a little newer, a
+                                              * triangle's slow way (0.5 and 0.37 Hz) */
+        float t1, t2;
+        fx_room.mph += 0.5f / BS2_RATE;
+        fx_room.mph -= fx_room.mph >= 1.0f ? 1.0f : 0.0f;
+        t1 = fx_room.mph < 0.5f ? 2.0f * fx_room.mph : 2.0f - 2.0f * fx_room.mph;
+        t2 = 1.0f - t1;
+        y[0] = *fx_ring_at(&fx_room.ring[0]);
+        y[1] = fx_ring_sw(&fx_room.ring[1], c->mdep * t1);
+        y[2] = *fx_ring_at(&fx_room.ring[2]);
+        y[3] = fx_ring_sw(&fx_room.ring[3], c->mdep * t2);
+    } else
+        for (k = 0; k < FX_NRL; k++)
+            y[k] = *fx_ring_at(&fx_room.ring[k]);
     for (k = 0; k < FX_NRL; k++) {           /* the lines' outputs, through the walls */
-        y[k] = *fx_ring_at(&fx_room.ring[k]);
         out += y[k];
-        fx_room.lp[k] += (y[k] - fx_room.lp[k]) * fx_room.damp;
+        fx_room.lp[k] += (y[k] - fx_room.lp[k]) * c->damp;
     }
     h0 = fx_room.lp[0] + fx_room.lp[1];      /* the Hadamard mix (a half: it keeps the energy) */
     h1 = fx_room.lp[0] - fx_room.lp[1];
@@ -116,7 +198,8 @@ FX_IN float fx_room_next(float x)
         *fx_ring_at(&fx_room.ring[k]) = x + 0.5f * y[k] * fx_room.g[k];
         fx_ring_on(&fx_room.ring[k]);
     }
-    return out * (0.25f * fx_room.wet);
+    out = (out + e) * (0.25f * c->wet);
+    return c->glen ? out * fx_room.gate : out;
 }
 
 float se_own = 1.0f;                  /* the echo's own volume (SELECT on its pages: se_apply), on its return */
@@ -149,6 +232,9 @@ FX_HOT void fx_job(void)
     fxq.n = 0;
     if (fxq.wake)
         fx.idle = 0;
+    if (fx_room.c.type != fx_room.type || fx_room.c.size != fx_room.size_at)   /* (MIX REVERB's TYPE or SIZE: here, the
+                                              * bus's own core) */
+        fx_room_lay();
     for (i = 0; i < n && fxq.rw - fxq.rr < FX_RET; i++, fxq.rw++)   /* (full: the render took fewer than it gave) */
         fxq.ret[fxq.rw % FX_RET] = fx_next(fxq.room[i], fxq.se[i], fxq.g0 + fxq.dg * (float)i,
                                            &fxq.echo[fxq.rw % FX_RET]);

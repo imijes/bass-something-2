@@ -969,10 +969,11 @@ ceiling under 0 dB it stays dark.
 | K1 to K4 | The bass's, the drums', the piano's and the organ's channel VOLUME: OFF, -12 dB at 32, 0 dB (unity) at noon, up to +20 dB, which drives the mix bus harder. The camera dives in on MIX CHANNELS as it turns |
 | PRESET · MASTER SPACE | The Space Echo's return (its own volume, SELECT on the echo's pages). The camera dives in on MIX MASTER |
 | ALGO · MASTER REVERB | The reverb's return, from off to about twice the default (64) |
-| F3, G3, A3, B3, C4 | Mute the bass, the drums, the piano, the organ and the echo; again: on. A channel's key is lit while it plays |
-| F4 to C5 (an octave up) | Solo them, the same order: only the soloed channels play. Lit while soloed. Muted or silenced by a solo, a channel's sends into the echo and the reverb stop too |
+| F3, G3, A3, B3, C4, D4 | Mute the bass, the drums, the piano, the organ, the echo and the reverb; again: on. A key is lit while what it mutes plays |
+| F4 to D5 (an octave up) | Solo them, the same order: only the soloed ones play. Lit while soloed. Muted or silenced by another instrument's solo, an instrument's sends into the echo and the reverb stop too; soloing only the echo or the reverb leaves the sends on, so you hear the effect alone |
 | SEL | Its views in turn (below) |
 | FX | MIX REVERB; again, back to where you were |
+| PLAY | The drums' RUN/STOP, as on their own pages; it pulses with the beat while they run |
 | REC + OCT−, REC + OCT+ | The motion recorder: MIX HOME's knobs, mutes and solos (see Motion recorder) |
 | HOME held | The KEYBOARD LOCK keeps the keys on MIX: its mutes and solos from any page, their keys lit |
 
@@ -1002,16 +1003,20 @@ lights while it does. PRESET is MASTER SPACE and ALGO MASTER REVERB; K1 to K4 se
 
 ![MIX MASTER: the VU meter, the LIMIT lamp, MASTER SPACE and MASTER REVERB](img/screen-mix-master.png "MIX MASTER (SEL, nine times)")
 
-**MIX REVERB** (FX) is the reverb every instrument shares, a small room. Each knob starts at 64, the room as
-modelled; its level is MASTER REVERB.
+**MIX REVERB** (FX) is the reverb every instrument shares. K1 picks its TYPE; K2 to K4 are that type's own, each
+type keeping its settings, each knob 64 as voiced. Its level is MASTER REVERB for every type.
 
-| Control | What it does |
-| --- | --- |
-| K2 · DECAY | The tail's length, 0.11 to 1.74 seconds (0.45 by default) |
-| K3 · TONE | The tail's brightness: lower is a softer, more damped room |
-| K4 · INPUT TONE | How bright the sound is going into the room |
+| TYPE | K2 | K3 | K4 |
+| --- | --- | --- | --- |
+| ROOM (the default) | DECAY: 0.11 to 1.74 s (0.45) | TONE: the tail's brightness | INPUT TONE: how bright the sound goes in |
+| PLATE: bright and dense | DECAY: 0.45 to 7 s (1.8) | DAMPING: higher is darker | PRE-DELAY: 0 to 100 ms (25) |
+| HALL: big, its tail slowly moving | DECAY: 0.75 to 12 s (3) | SIZE: 50 to 100% (75) | PRE-DELAY: 0 to 100 ms (25) |
+| CHAMBER: darker, with early reflections | DECAY: 0.3 to 4.8 s (1.2) | TONE | EARLY: the first reflections' level |
+| GATED: the 80s drum burst, cut off | LENGTH: how long the gate holds, 60 to 600 ms (330) | TONE | DENSITY: how thick the burst is |
 
-![MIX REVERB: the DECAY, TONE and INPUT TONE knobs on their plate](img/screen-mix-reverb.png "MIX REVERB (FX)")
+GATED opens on each hit and closes after its LENGTH: it suits drums best. To hear a type alone, solo the reverb (D5).
+
+![MIX REVERB: the TYPE knob, then the type's three knobs on their plate](img/screen-mix-reverb.png "MIX REVERB (FX)")
 
 ## 7. Patches and saving
 

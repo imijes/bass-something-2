@@ -132,7 +132,20 @@ void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p);
 void mx_fb_clear(void);                      /* FEEDBACK's loop emptied (off) */
 
 void fx_init(void);
-void fx_room_set(float rt, float damp, float in_k, float wet);   /* DRUM ROOM's */
+enum { RV_ROOM, RV_PLATE, RV_HALL, RV_CHAMBER, RV_GATED, NRV };   /* MIX REVERB's TYPE (K1) */
+typedef struct {                             /* the reverb as MIX REVERB sets it (the main loop's, fx_room_cfg) */
+    uint32_t type;                           /* RV_* */
+    float rt, damp, in_k, wet;               /* its time (s), its walls' and input's low passes' steps, its level out */
+    float ap;                                /* its diffusion: the allpasses' gain */
+    float size;                              /* its lines' share of their length (the hall's SIZE; else 1) */
+    float early;                             /* the diffused input straight out (the chamber's EARLY), to the tail */
+    float mdep;                              /* two lines' slow sweep, samples (the plate's and the hall's) */
+    uint32_t pre;                            /* the pre-delay, samples (FX_PRE_N at most) */
+    uint32_t glen;                           /* the gate's hold, samples (GATED's LENGTH; 0 none) */
+} fx_rv_t;
+#define FX_PRE_N 4410u                       /* the pre-delay's most: 100 ms (16-bit samples) */
+void fx_room_cfg(const fx_rv_t *c);          /* MIX REVERB's: the type changes (the lines laid out, cleared) at the
+                                              * bus's next block */
 void fx_job(void);                           /* the first core's, beside the organ (through PLAT_FAR: RAM code) */
 float fx_next(float x, float s, float g, float *echo);   /* a sample of the returns (fx_job's; the host's tests) */
 int fx_awake(void);                          /* the room still sounding (the main loop's) */
