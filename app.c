@@ -8897,6 +8897,44 @@ static void mx_ceil_text(char *t)            /* -0.3 DB */
     int_text((int32_t)(d % 10u), t + strlen(t));
     text_cat(t, " DB");
 }
+/* MIX HOME's output meter: each side's peak out (mx_out_pk, after the limiter, the line out's scale), in dB under full
+ * scale, falling back 24 dB a second; MX_SEGS LEDs of 3 dB from -42, the last but one to just under full scale, the
+ * last (red) an over */
+#define MX_SEGS 14u
+static float mx_meter_db[2] = {-90.0f, -90.0f};
+static uint32_t mx_meter_seg[2];
+static void mx_meter_step(uint32_t dt)
+{
+    uint32_t s;
+    for (s = 0; s < 2u; s++) {
+        const float pk = mx_out_pk[s], db = pk > 1.0f ? 6.0206f * fm_log2f(pk * (1.0f / 8388608.0f)) : -90.0f;
+        float d = mx_meter_db[s] - 0.024f * (float)dt;
+        mx_out_pk[s] = 0.0f;
+        d = db > d ? db : d;
+        mx_meter_db[s] = d < -90.0f ? -90.0f : d;
+        mx_meter_seg[s] = d <= -42.0f ? 0u : d >= -0.1f ? MX_SEGS : (uint32_t)((d + 42.0f) * (1.0f / 3.0f)) + 1u;
+        mx_meter_seg[s] = mx_meter_seg[s] > MX_SEGS - 1u && d < -0.1f ? MX_SEGS - 1u : mx_meter_seg[s];   /* (the
+                                              * red LED a true over alone: full scale, within 0.1 dB; under it the last
+                                              * yellow's up to there, a ceiling held below full scale) */
+    }
+}
+static void mx_meter_draw(int32_t x0, int32_t yb)   /* the two rows, L over R, at the header's right; yb the R row's
+                                              * bottom (the cyan rule's): each row its letter's height (FONT_T's 8,
+                                              * drawn 2 under its y) */
+{
+    uint32_t s, j;
+    for (s = 0; s < 2u; s++) {
+        const int32_t y = yb - 7 - (s ? 0 : 12);
+        cv_text(x0 - 7, y - 2, &FONT_T, s ? "R" : "L", grey(150));
+        for (j = 0; j < MX_SEGS; j++) {
+            const int on = j < mx_meter_seg[s];
+            const uint16_t c = j >= MX_SEGS - 1u ? (on ? RGB(240, 36, 40) : RGB(70, 14, 16))
+                             : j >= MX_SEGS - 4u ? (on ? RGB(240, 200, 40) : RGB(70, 58, 14))
+                             : (on ? RGB(60, 220, 80) : RGB(16, 60, 24));
+            cv_rect(x0 + (int32_t)j * 6, y, 5, 8, c);
+        }
+    }
+}
 static uint8_t *mx_ref(uint32_t k)           /* what K1-K4 set here: 0 VOLUME's (mx_level's), or nothing */
 {
     const uint32_t r = k - EN_K1;
@@ -9290,6 +9328,7 @@ static void mix_draw(void)
         } else
             text_cat(t, "--");
         cv_text(232 - text_w(&FONT_T, t), 15, &FONT_T, t, gr >= 0.05f ? P_CYAN : grey(150));
+        mx_meter_draw(232 - 6 * (int32_t)MX_SEGS + 1, 50);   /* (the R row's foot on the rule's, y 50) */
     }
     mx_view(ui.page);
     if (home) {                              /* the lid's tolex, the tolex under, the feet */
@@ -12235,8 +12274,11 @@ static uint32_t live(void)
                                               * FM-1's volume: each frame a whole page drawn is time the buttons wait) */
         static uint32_t at, was;
         if (plat_ms() - at >= (mirroring() ? 150u : 50u)) {   /* (a viewer watching: a third as often) */
+            const uint32_t dt = plat_ms() - at;
             at = plat_ms();
-            was = (uint32_t)(fm_clampf(1.0f - lim_g, 0.0f, 1.0f) * 60.0f) | (uint32_t)plat_master() >> 6 << 8;
+            mx_meter_step(dt);
+            was = (uint32_t)(fm_clampf(1.0f - lim_g, 0.0f, 1.0f) * 60.0f) | (uint32_t)plat_master() >> 6 << 8
+                  | mx_meter_seg[0] << 20 | mx_meter_seg[1] << 26;
         }
         return was;
     }

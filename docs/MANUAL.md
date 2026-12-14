@@ -957,7 +957,10 @@ Mix Something 850 is the mixer for all of it, its front panel inspired by the Ac
 the Bastl Bestie. It isn't an instrument: the bass, the drums, the piano and the organ each have a channel, the
 Space Echo and the reverb come back on its master, and a limiter holds the whole mix under its ceiling. Tap HOME on
 Space Something 201's HOME to reach it, and HOME again to go back to the bass. Its HOME shows the whole 850 front,
-with the limiter's CEILING and its LIMIT lamp at the top right.
+with the limiter's CEILING and its LIMIT lamp at the top right, and under them the output's meter: L over R, each
+side's peak as it leaves the limiter (the USB line out's level; the FM-1's MASTER knob doesn't move it), 3 dB a LED from
+-42 dB, green, then yellow from -12 dB to just under full scale. The red LED is a true over, at full scale: with the
+ceiling under 0 dB it stays dark.
 
 ![MIX HOME: MIX SOMETHING 850 above the whole 850 front, CEILING -0.3 DB at the top right](img/screen-mix-home.png "Mix Something 850")
 

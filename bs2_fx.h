@@ -124,6 +124,7 @@ typedef struct {
 #define MX_EQ_DB 15.0f                       /* their reach at the ends of their knobs (noon flat) */
 extern float mx_src[NMXS][APP_BLOCK];
 extern volatile float lim_g;                 /* the limiter's gain now (MIX HOME shows it) */
+extern volatile float mx_out_pk[2];          /* each side's peak out since read (MIX HOME's meter; the reader clears it) */
 #ifdef PLAT_HOST
 extern float mx_pk[2], lim_min;              /* (the tests': each side's peak out, the limiter's least gain, since read) */
 #endif

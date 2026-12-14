@@ -172,6 +172,7 @@ int fx_awake(void)                           /* the room still sounding (the mai
 #define LIM_REL 0.00038f                     /* its rise a sample (60 ms) */
 float mx_src[NMXS][APP_BLOCK] PLAT_POOL;
 volatile float lim_g = 1.0f;
+volatile float mx_out_pk[2];                 /* each side's peak out (the line out's scale), since MIX HOME's meter read it */
 #ifdef PLAT_HOST
 float mx_pk[2], lim_min = 1.0f;
 #endif
@@ -332,7 +333,7 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
     t = lim_pk > pk ? lim_pk : pk;
     t = t > c ? c / t : 1.0f;
     const float dmv = (p->mv1 - p->mv0) / (float)n;
-    float mv = p->mv0;
+    float mv = p->mv0, pl = 0.0f, pr = 0.0f;
     if (t > g)                               /* (up: LIM_REL's pace, a block's worth) */
         t = g + (t - g) * ((float)n * LIM_REL);
     dg = (t - g) / (float)n;
@@ -342,6 +343,7 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
             lim_d[0][w] = ol[i], lim_d[1][w] = or_[i];
             w = w + 1u < LIM_D ? w + 1u : 0u;
             lr[2u * i] = (int32_t)(x0 * mv), lr[2u * i + 1u] = (int32_t)(x1 * mv);   /* (MASTER, last) */
+            pl = fm_fabsf(x0) > pl ? fm_fabsf(x0) : pl, pr = fm_fabsf(x1) > pr ? fm_fabsf(x1) : pr;
             mv += dmv;
         }
     else
@@ -351,6 +353,7 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
             w = w + 1u < LIM_D ? w + 1u : 0u;
             g += dg;
             lr[2u * i] = (int32_t)(x0 * mv), lr[2u * i + 1u] = (int32_t)(x1 * mv);
+            pl = fm_fabsf(x0) > pl ? fm_fabsf(x0) : pl, pr = fm_fabsf(x1) > pr ? fm_fabsf(x1) : pr;
             mv += dmv;
         }
 #ifdef PLAT_HOST
@@ -362,4 +365,6 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
 #endif
     fb_b0 = b1;
     lim_g = t, lim_pk = pk, lim_w = w;
+    pl *= p->mv1, pr *= p->mv1;              /* (the meter's: out, as the line out has it) */
+    mx_out_pk[0] = pl > mx_out_pk[0] ? pl : mx_out_pk[0], mx_out_pk[1] = pr > mx_out_pk[1] ? pr : mx_out_pk[1];
 }
