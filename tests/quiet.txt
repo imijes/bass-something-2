@@ -37,6 +37,7 @@ expect played 1
 expect sounding 1
 key 7 up
 wait 8000
-expect b3_on 1
+# (the wind on: made beside the Leslie, b3_noises; the Leslie itself asleep, its notes rung out)
+expect b3_on 0
 expect played 0
 expect sounding 0

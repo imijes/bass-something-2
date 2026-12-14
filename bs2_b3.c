@@ -85,12 +85,11 @@
 #define B3_PERC_SLOW 0.385f
 #define B3_HUM 0.0072f                       /* the hum's level, the hiss's */
 #define B3_HISS 0.0024f
-#define B3_WIND_FREE 0.018f                   /* and each microphone's own, round the cabinet */
+#define B3_WIND_FREE 0.018f                  /* the rotors' wind (b3_noises): each microphone's own, round the cabinet */
 #define B3_WIND_AIR 0.15f                    /* its air: a one pole's over the rumble's four, falling past 900 Hz */
-#define B3_WIND_HORN 0.0015f                  /* the wind on the horn's path (its middle, 200 Hz-2 kHz): it turns
-                                              * with the horn, its Doppler, its mouths, its walls */
-#define B3_WHIRR 0.014f                       /* the rotor's whirr, to the rumble's noise */
-#define B3_MOUTHS 0.0f                       /* its swell as the horn's mouths pass */
+#define B3_WIND_V2 2.0f                      /* the wind's level (made a block at a time: b3_noises), to the old's */
+#define B3_WIND_HAM 0.35f                    /* its level with the horn turned away, to facing it */
+#define B3_WIND_DAM 0.7f                     /* and the drum's */
 #define B3_BROOK 40.0f                       /* its tone's wander (the cutoff's, about 3 Hz) */
 #define B3_CLUNK 0.00135f                       /* a clunk's */
 #define B3_LEVEL 2.0f                        /* into the RMI's buffer (its level 1) */
@@ -219,9 +218,10 @@ static struct {
     float mc_e, mc1, mc2;                    /* the clunk: its burst's level, its band pass */
     float hum_ph, hs1;                       /* the floor: its hum's phase, its hiss's low pass */
     float wf[2], wf2[2], wf3[2], wf4[2], wfa[2];   /* the wind, each microphone's: its rumble's four poles, its air */
-    float bub[2], bub2[2], whr[2], wph;      /* its tone's wander; its whirr, its phase (the horn's mouths') */
-    float hw0, hw1, hw2;                     /* the horn's wind: its band's one poles */
+    float bub[2], bub2[2];                   /* its tone's wander */
     float gust, gust2;                       /* the wind's slow gusts (twice low passed noise) */
+    float wg[2], wair[2], wk[2];             /* the wind (a block's): each microphone's level by the rotors' facing, its
+                                              * air, its rumble's pole (the tone's wander), at the last block's end */
     uint32_t nrng;                           /* (the noises' own) */
     uint8_t lastbar[2][9], lastsw;           /* (the drawbars and tabs last set: a change the clunk's) */
     float dlo, dout[2], dmid[2];             /* the drum's at half the rate: the pair's first, each microphone's last
@@ -738,9 +738,6 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
     }
     b3.t += B3_CH;
     PROF2_ADD(0, pt);
-    const float hwind = b3.n_rotor * B3_WIND_HORN * b3_spin(b3.hz[0] * (1.0f / 6.8f));
-    if (hwind > 1e-6f)                       /* (the horn's wind heard: the chain kept up, no notes or not) */
-        b3.quiet = 0;
     b3.quiet = b3.nact ? 0u : b3.quiet + B3_CH;
     b3.tail = b3.nact ? 0u : b3.tail < 0x40000000u ? b3.tail + B3_CH : b3.tail;   /* (held there: never round) */
     for (k = 0; k < B3_NCL; k++)             /* the key clicks: noise, high passed by amt */
@@ -769,20 +766,7 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
             ol[i] = orr[i] = 0.0f;
         return;
     }
-    /* only the rotors' wind left (ROTOR NOISE on, no key, click, thud or clunk, the lines and the preamp settled):
-     * the horn's path alone, its wind through its lines and microphones as ever; the preamp, the crossover, the
-     * voicing and the drum skipped, their outputs silence (the idle Leslie's cost, about 15 % of a block) */
-#ifdef PLAT_HOST
-    const int wo = b3.tail > B3_LES_N + B3_SCAN_N + 4096u && b3.th_in == 0.0f && b3.th1 == 0.0f && b3.mc_e <= 1e-6f
-                   && !b3_test_direct;
-#else
-    const int wo = b3.tail > B3_LES_N + B3_SCAN_N + 4096u && b3.th_in == 0.0f && b3.th1 == 0.0f && b3.mc_e <= 1e-6f;
-#endif
-    if (wo && b3.scan) {                     /* (the scanner's sweep on, its line silent) */
-        b3.sc_ph += B3_SCAN_HZ * B3_CH / B3_RATE;
-        b3.sc_ph -= b3.sc_ph >= 1.0f ? 1.0f : 0.0f;
-        b3.sc_w += B3_CH;
-    } else if (b3.scan) {                    /* the scanner: V1-3 the delay alone, C1-3 a third through it, the rest dry; its
+    if (b3.scan) {                    /* the scanner: V1-3 the delay alone, C1-3 a third through it, the rest dry; its
                                               * sweep's ends */
         static const float DEPTH[6] = {0.00066f, 0.00128f, 0.00178f, 0.0005f, 0.0008f, 0.0015f},   /* (V1 V2 V3: 36, 69,
                                               * 96 cents p-p, measured; C1 C2 C3's sweeps and dry shares fitted to
@@ -843,12 +827,8 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
          * loses it; its gains slewed over the step (no steps heard as it moves) */
         const float dlo = (b3.sw_tlo - b3.sw_lo) * (1.0f / B3_CH), dhi = (b3.sw_thi - b3.sw_hi) * (1.0f / B3_CH);
         for (i = 0; i < B3_CH; i++) {
-            float x, y, hi = 0.0f, lo = 0.0f, out[2] = {0.0f, 0.0f};
+            float x, y, hi, lo, out[2] = {0.0f, 0.0f};
             uint32_t m;
-            if (wo) {
-                b3.sw_lo += dlo, b3.sw_hi += dhi;
-                goto wind;
-            }
             const float raw = bus[i] + (dbus[i] + pbus[i]) * 0.125f;
             b3.sw_x += (raw - b3.sw_x) * (2.0f * FM_PI * 250.0f / B3_RATE);
             x = b3.sw_x * b3.sw_lo + (raw - b3.sw_x) * b3.sw_hi;
@@ -880,21 +860,8 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
                                               * high pass; the rest (y - lo) left a bass note half its level, the
                                               * low pass's phase not the note's) */
             hi = b3_bq(b3_bq(hi, b3.eq[0], b3_eq_b[0], b3_eq_a[0]), b3.eq[1], b3_eq_b[1], b3_eq_a[1]) * b3_eq_hg;
-        wind:
-            if (hwind > 0.0f) {              /* the rotors' wind on the horn's path: noise in its middle band, so it
-                                              * moves as the horn's own sound does */
-                float n;
-                b3.nrng = b3.nrng * 1664525u + 1013904223u;
-                n = (float)(int32_t)b3.nrng * (1.0f / 2147483648.0f);
-                b3.hw0 += (n - b3.hw0) * 0.15f;           /* (under 1.1 kHz, two poles) */
-                b3.hw1 += (b3.hw0 - b3.hw1) * 0.15f;
-                b3.hw2 += (b3.hw1 - b3.hw2) * 0.03f;      /* (over 200 Hz: the rest) */
-                hi += hwind * (b3.hw1 - b3.hw2);
-            }
             b3_les[0][b3.lw & (B3_LES_N - 1u)] = hi;
-            if (wo)
-                ;                            /* (the drum silent: its line's last left as it was) */
-            else if (b3.lw & 1u) {           /* the drum at half the rate (all it carries under 800 Hz, the low pass's
+            if (b3.lw & 1u) {                /* the drum at half the rate (all it carries under 800 Hz, the low pass's
                                               * before it): a pair's mean in, its line in half samples; out, each
                                               * microphone halfway between its last two (a sample later) */
                 const float *l = b3_les[1];
@@ -958,60 +925,58 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
 /* the floor's hum and hiss, into the block's middle (after the chain: heard asleep too, as the organ's on) */
 B3_IN void b3_noises(float *mid, float *side, uint32_t n)
 {
-    const float hum = (b3.n_floor + 1.5f * b3.mq[MJ_SAG]) * B3_HUM, hiss = b3.n_floor * B3_HISS,
-                wa = b3.n_rotor * B3_WIND_FREE * b3_spin((b3.hz[0] + b3.hz[1]) * (1.0f / 13.4f));
+    const float hum = (b3.n_floor + 1.5f * b3.mq[MJ_SAG]) * B3_HUM, hiss = b3.n_floor * B3_HISS;
+    const float wa = b3.n_rotor * B3_WIND_FREE * b3_spin((b3.hz[0] + b3.hz[1]) * (1.0f / 13.4f));
     uint32_t i, m;
     if (hum <= 0.0f && wa <= 1e-7f)
         return;
-    for (i = 0; i < n; i++) {
-        if (wa > 1e-7f) {                    /* (the rotors' wind, each microphone its own: a rumble whose tone
-                                              * wanders at random about three times a second (a brook's burble), its
-                                              * level gusting slowly and swelling a little as the horn's two mouths
-                                              * pass, twice a turn) */
-            float w[2], h2;
-            b3.wph += 2.0f * b3.hz[0] * (1.0f / B3_RATE);   /* (its own phase, the horn's two mouths', a sample
-                                              * at a time: the block's angle would step) */
-            b3.wph -= b3.wph >= 1.0f ? 1.0f : 0.0f;
-            h2 = b3.wph;
+    if (wa > 1e-7f) {
+        /* the rotors' wind: a rumble each microphone of its own noise (four poles, its cutoff wandering), a little air
+         * over it; its level swelling and its air brightening as the horn turns to that microphone, the drum's slower
+         * sweep under it, gusting slowly. What moves slowly is set a block at a time and ramped across it */
+        float g0[2], dg[2], a0[2], da[2], k[2];
+        b3.nrng = b3.nrng * 1664525u + 1013904223u;
+        b3.gust += ((float)(int32_t)b3.nrng * (1.0f / 2147483648.0f) - b3.gust) * 0.038f;
+        b3.gust2 += (b3.gust - b3.gust2) * 0.038f;
+        for (m = 0; m < 2u; m++) {
+            float h = b3.ang[0] + (m ? B3_MIC : -B3_MIC) + 1.0f, d = b3.ang[1] + (m ? B3_DMIC : -B3_DMIC) + 1.0f, hq, dq,
+                  kk;
+            h -= (float)(uint32_t)h, d -= (float)(uint32_t)d;
+            hq = 0.5f + 0.5f * b3_cos(h), dq = 0.5f + 0.5f * b3_cos(d);
+            hq *= hq, dq *= dq;
             b3.nrng = b3.nrng * 1664525u + 1013904223u;
-            b3.gust += ((float)(int32_t)b3.nrng * (1.0f / 2147483648.0f) - b3.gust) * 0.0003f;
-            b3.gust2 += (b3.gust - b3.gust2) * 0.0003f;
+            b3.bub[m] += ((float)(int32_t)b3.nrng * (1.0f / 2147483648.0f) - b3.bub[m]) * 0.062f;
+            b3.bub2[m] += (b3.bub[m] - b3.bub2[m]) * 0.062f;
+            kk = 0.035f * (1.0f + B3_BROOK * b3.bub2[m]);
+            k[m] = kk < 0.008f ? 0.008f : kk > 0.06f ? 0.06f : kk;
+            {
+                const float g = wa * B3_WIND_V2 * (1.0f + 10.0f * b3.gust2) * (B3_WIND_HAM + (1.0f - B3_WIND_HAM) * hq)
+                                * (B3_WIND_DAM + (1.0f - B3_WIND_DAM) * dq),
+                            a = B3_WIND_AIR * (0.4f + 1.2f * hq);
+                g0[m] = b3.wg[m], dg[m] = (g - g0[m]) / (float)n, b3.wg[m] = g;
+                a0[m] = b3.wair[m], da[m] = (a - a0[m]) / (float)n, b3.wair[m] = a;
+            }
+        }
+        for (i = 0; i < n; i++) {
+            float w[2];
             for (m = 0; m < 2u; m++) {
-                float k;
+                const float kk = k[m];
                 b3.nrng = b3.nrng * 1664525u + 1013904223u;
-                b3.bub[m] += ((float)(int32_t)b3.nrng * (1.0f / 2147483648.0f) - b3.bub[m]) * 0.0005f;
-                b3.bub2[m] += (b3.bub[m] - b3.bub2[m]) * 0.0005f;
-                k = 0.035f * (1.0f + B3_BROOK * b3.bub2[m]);
-                k = k < 0.008f ? 0.008f : k > 0.06f ? 0.06f : k;
-                b3.nrng = b3.nrng * 1664525u + 1013904223u;
-                b3.wf[m] += ((float)(int32_t)b3.nrng * (1.0f / 2147483648.0f) - b3.wf[m]) * k;
-                b3.wf2[m] += (b3.wf[m] - b3.wf2[m]) * k;
-                b3.wf3[m] += (b3.wf2[m] - b3.wf3[m]) * k;   /* (four poles: its rumble falls steeply past 250 Hz,
-                                              * as the reference's) */
-                b3.wf4[m] += (b3.wf3[m] - b3.wf4[m]) * k;
-                b3.wfa[m] += (b3.wf[m] - b3.wfa[m]) * 0.12f;   /* (the air's own fall past 900 Hz) */
-                {                            /* (the whirr: the horn's two mouths a turn, its 3rd to 9th, each
-                                              * microphone a quarter turn on) */
-                    float ph = h2 + (m ? 0.25f : 0.0f), c, cp, cn, wr = 0.0f;
-                    uint32_t hh;
-                    ph -= ph >= 1.0f ? 1.0f : 0.0f;
-                    c = b3_cos(ph), cp = 1.0f, cn = c;
-                    for (hh = 2u; hh <= 9u; hh++) {
-                        const float nx = 2.0f * c * cn - cp;
-                        cp = cn, cn = nx;
-                        if (hh >= 3u)
-                            wr += cn;
-                    }
-                    b3.whr[m] = wr;
-                }
-                w[m] = wa * B3_WHIRR * b3.whr[m]
-                       + wa * (1.0f + 10.0f * b3.gust2)
-                         * (1.0f + B3_MOUTHS * b3_cos(h2 + (m ? 0.25f : 0.0f) - (m && h2 >= 0.75f ? 1.0f : 0.0f)))
-                       * (b3.wf4[m] + B3_WIND_AIR * b3.wfa[m]);   /* (its rumble, and a little air over it) */
+                b3.wf[m] += ((float)(int32_t)b3.nrng * (1.0f / 2147483648.0f) - b3.wf[m]) * kk;
+                b3.wf2[m] += (b3.wf[m] - b3.wf2[m]) * kk;
+                b3.wf3[m] += (b3.wf2[m] - b3.wf3[m]) * kk;
+                b3.wf4[m] += (b3.wf3[m] - b3.wf4[m]) * kk;
+                b3.wfa[m] += (b3.wf[m] - b3.wfa[m]) * 0.12f;
+                w[m] = g0[m] * (b3.wf4[m] + a0[m] * b3.wfa[m]);
+                g0[m] += dg[m], a0[m] += da[m];
             }
             mid[i] += 0.5f * (w[0] + w[1]);
             side[i] += 0.5f * b3.width * (w[0] - w[1]);
         }
+        if (hum <= 0.0f)
+            return;
+    }
+    for (i = 0; i < n; i++) {
         if (hum > 0.0f) {                    /* (60 Hz and its 2nd to 4th, from its cosine) */
             const float c = b3_cos(b3.hum_ph), c2 = 2.0f * c * c - 1.0f;
             b3.hum_ph += 60.0f / B3_RATE;
