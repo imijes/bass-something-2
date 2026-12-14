@@ -272,10 +272,6 @@ tap FX
 wait 3000
 shot screen-drum-mods.png
 tap FX
-wait 3000
-shot screen-drum-room.png
-tap FX
-tap FX
 tap FX
 wait 3000
 tap HOME
@@ -315,3 +311,26 @@ wait 2000
 tap HOME
 wait 3000
 shot screen-echo-home.png
+# MIX HOME (HOME on the echo's HOME): the whole 850; SEL its channels (VOLUME), on round to BEASTIE MODS and MIX MASTER;
+# FX there MIX REVERB
+tap HOME
+wait 3000
+shot screen-mix-home.png
+tap SEL
+wait 3000
+shot screen-mix-channels.png
+tap SEL
+tap SEL
+tap SEL
+tap SEL
+tap SEL
+tap SEL
+wait 3000
+shot screen-mix-mods.png
+tap SEL
+tap SEL
+wait 3000
+shot screen-mix-master.png
+tap FX
+wait 3000
+shot screen-mix-reverb.png

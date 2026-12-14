@@ -5,9 +5,9 @@ and a sub, a ring modulator and noise. The filter is Classic (low, band or high 
 diode ladder), with drive and distortion. It has a mod envelope, an amp envelope, two LFOs, the Bass Station II's 32
 arp rhythms with its 32-step sequencer (four sequences) and 128 named patches, as many as a Bass Station II holds. Patches go to and from a Bass Station II editor as SysEx. Everything
 shows on the FM-1's screen as a small Bass Station II front panel. MIDI comes in over USB, Bluetooth and TRS, and
-goes out over USB and Bluetooth, and the sound can play through Bluetooth headphones or a speaker.
+goes out over USB and Bluetooth.
 
-A second instrument plays beside the synth: [Drum Something 400](#s6), 13 drums with their own sequencer and songs. A third, [Piano Something 368X](#piano-something-368x), is an electric piano; a fourth, [Organ Something B3](#organ-something-b3), a tonewheel organ with its Leslie; and [Space Something 201](#space-something-201) is a tape echo and spring reverb that all four can send into.
+A second instrument plays beside the synth: [Drum Something 400](#s6), 13 drums with their own sequencer and songs. A third, [Piano Something 368X](#piano-something-368x), is an electric piano; a fourth, [Organ Something B3](#organ-something-b3), a tonewheel organ with its Leslie; [Space Something 201](#space-something-201) is a tape echo and spring reverb that all four can send into, and [Mix Something 850](#mix-something-850) mixes them all: a channel each with its tone and reverb, pans, a kick duck, a mix bus and a limiter.
 
 It's also a companion for Cyma Forma's RND Synth (firmware 1.4): it keeps 32 of its patches as seeds with their locks
 (type, key, tracks), sends them back, and mixes its four tracks (see [RND Synth](#s9)).
@@ -37,7 +37,7 @@ It's also a companion for Cyma Forma's RND Synth (firmware 1.4): it keeps 32 of 
 12. Troubleshooting
 13. Credits
 
-The other instruments, in section 6: [Piano Something 368X](#piano-something-368x) · [Organ Something B3](#organ-something-b3) · [Space Something 201](#space-something-201)
+The other instruments, in section 6: [Piano Something 368X](#piano-something-368x) · [Organ Something B3](#organ-something-b3) · [Space Something 201](#space-something-201) · [Mix Something 850](#mix-something-850)
 
 ---
 
@@ -62,8 +62,8 @@ At power-on the screen shows BASS SOMETHING 2 in cyan, "Inspired by the Bass Sta
 wave morphs from sine to triangle to saw to a sweeping pulse. The firmware's version (such as v0.9.5) is in the bottom
 right corner. v0.8 brought Piano Something 368X, Space Something 201, the motion recorder and PROX (`docs/RELEASE_v0.8.md`);
 v0.8.1 brought Bluetooth headphones and speakers (`docs/RELEASE_v0.8.1.md`); v0.8.2 lets the drums and the piano part stop
-apart (`docs/RELEASE_v0.8.2.md`); v0.9 brings Organ Something B3 (`docs/RELEASE_v0.9.md`); v0.9.1 fixes the screen reader's words (`docs/RELEASE_v0.9.1.md`); v0.9.2 adds velocity OFF (`docs/RELEASE_v0.9.2.md`); v0.9.3 fixes restoring and installing (`docs/RELEASE_v0.9.3.md`); v0.9.4 restoring with the organ's ROTOR NOISE on (`docs/RELEASE_v0.9.4.md`); v0.9.5 the bass's part of the drum patterns, CLOCK OUT on time and saves that keep the sound (`docs/RELEASE_v0.9.5.md`).
-It uses 532,292 B of the FM-1's flash, with about 48 KB free. Then the panel opens on the patch you last saved. The emulator shows the same splash when you
+apart (`docs/RELEASE_v0.8.2.md`); v0.9 brings Organ Something B3 (`docs/RELEASE_v0.9.md`); v0.9.1 fixes the screen reader's words (`docs/RELEASE_v0.9.1.md`); v0.9.2 adds velocity OFF (`docs/RELEASE_v0.9.2.md`); v0.9.3 fixes restoring and installing (`docs/RELEASE_v0.9.3.md`); v0.9.4 restoring with the organ's ROTOR NOISE on (`docs/RELEASE_v0.9.4.md`); v0.9.5 the bass's part of the drum patterns, CLOCK OUT on time and saves that keep the sound (`docs/RELEASE_v0.9.5.md`); v0.9.6 Mix Something 850 and screen mirroring (`docs/RELEASE_v0.9.6.md`).
+It uses 527,596 B of the FM-1's flash, with about 54 KB free. Then the panel opens on the patch you last saved. The emulator shows the same splash when you
 switch it on.
 
 ---
@@ -94,7 +94,7 @@ GLOBAL KEYS' KNOBS sets how much they speed up, from FINE to COARSE.
 
 | Button | Page | Again |
 | --- | --- | --- |
-| HOME | HOME: the whole Bass Station II panel, as the sound is set (the page after the splash). On HOME, a tap goes round the instruments and Space Something, the camera panning down to the next one's panel: Bass Something 2, Drum Something 400, Piano Something 368X, Organ Something B3, Space Something 201, and back. Held a second: the KEYBOARD LOCK, the keys (and the roll of lit keys in the footer) kept on the instrument they play now whatever mode you go to, LOCK and its name in the footer; held again lets go | |
+| HOME | HOME: the whole Bass Station II panel, as the sound is set (the page after the splash). On HOME, a tap goes round the instruments and Space Something, the camera panning down to the next one's panel: Bass Something 2, Drum Something 400, Piano Something 368X, Organ Something B3, Space Something 201, Mix Something 850, and back. Held a second: the KEYBOARD LOCK, the keys (and the roll of lit keys in the footer) kept on the instrument they play now whatever mode you go to, LOCK and its name in the footer; held again lets go | |
 | SEL | MASTER: the patch, picked, saved and sent | |
 | ENV | ENVELOPES: Env Select (PRESET) and the four faders | TRIGGERING; then the group's mods (velocity, retriggering, fixed sustain) |
 | LFO | PORTA and LFOS: the glide, both LFOs' waves and knobs, the Delay/Speed switch | the group's mods (keysync, Speed/Sync, slew) |
@@ -180,7 +180,7 @@ it.
 
 Records your knob moves as a loop and plays them back, apart from the notes. It records the bass's filter
 Frequency, Resonance, arp Rhythm and arp Octaves; on the Space Echo its INTENSITY, REPEAT RATE, INSTRUMENT VOLUME, MODE SELECTOR,
-REVERB VOLUME, ECHO VOLUME, the bass, drum and piano sends and WOW; on the organ its nine drawbars; and on the drums each drum's VOLUME and TUNING and the roll key (which drum, how hard, when it starts and
+REVERB VOLUME, ECHO VOLUME, the bass, drum and piano sends, WOW and ECHO VOICE's seven knobs; on the organ its nine drawbars; on MIX HOME its knobs, mutes and solos (GLOBAL MOTION's LANES name each group); and on the drums each drum's VOLUME and TUNING and the roll key (which drum, how hard, when it starts and
 stops). A roll the loop plays isn't recorded into the pattern, even in RECORD MODE; one you play is, as always. It records the
 patterns you cue as the drums run, too, an improvised song: the loop cues them again at the same places, and cues the
 pattern it began on in time for its top. Its cues wait while a song runs, or in RECORD MODE.
@@ -191,7 +191,7 @@ pattern it began on in time for its top. Its cues wait while a song runs, or in 
 - **REC + OCT+**: clears the moves of the instrument on screen (the bass's on its pages, the drums' on theirs, the
   echo's on its) and puts its knobs back where your hand left them; the others play on. The screen says BASS MOTION
   CLEARED, or EMPTY if it had none (the piano never has any).
-- Both work on every page: the bass's, the drums', the piano's and the echo's.
+- Both work on every page: the bass's, the drums', the piano's, the echo's and MIX HOME's.
 - The loop runs on the clock the bass follows: MIDI clock if it's followed, else the drums while they run, else the
   arp or the sequencer. With nothing playing, it waits. Each time that clock starts, the loop starts from its top.
 - Touching the knob while it plays takes it over until you let go.
@@ -209,8 +209,8 @@ switching off puts them back to AUTO, 1X, OFF and ALL.
 
 | Control | What it does |
 |---|---|
-| SELECT, FOR | Whose loop LANES and CLEAR work on: ALL, BASS, DRUMS or ECHO. |
-| ALGO, LANES | What of it records: ALL, or one part, for example the bass's FREQUENCY alone, the echo's INTENSITY alone, or the drums' VOLUMES, TUNINGS, ROLL or PATTERNS. Other knobs you turn while recording aren't recorded, and their moves already in the loop are kept, so you can overdub one lane. With FOR on ALL, every lane records. |
+| SELECT, FOR | Whose loop LANES and CLEAR work on: ALL, BASS, DRUMS, ECHO, ORGAN or MIX. |
+| ALGO, LANES | What of it records: ALL, or one part, for example the bass's FREQUENCY alone, the echo's INTENSITY alone, the drums' VOLUMES, TUNINGS, ROLL or PATTERNS, or MIX's LEVELS, PANS, TREBLES, BASSES, REVERB SENDS, MUTES or SOLOS. Other knobs you turn while recording aren't recorded, and their moves already in the loop are kept, so you can overdub one lane. With FOR on ALL, every lane records. |
 | PRESET, CLEAR | Turned right: clears FOR's moves (all of them at ALL), as REC + OCT+ does on its pages. |
 | K2, LENGTH | AUTO: the first pass sets the length, as above. 1, 2, 4, 8 or 16 BARS: the loop is that long from the start of recording. Turned with a loop in it: a shorter length cuts it, a longer one repeats its bars to fill it. |
 | K3, SPEED | Plays the loop at HALF, 1X or DOUBLE the clock, for a slow sweep under a fast pattern. The loop carries on from where it was. |
@@ -602,7 +602,7 @@ Tapping a drum selects it for K3 and K4. On HOME, those two knobs zoom in to the
 | SEQ | The PATTERN page | The next pattern function |
 | ARP | The SONG page | The next song function |
 | ENV | The pattern's bars | Its time signature |
-| FX | DRUM MODS | DRUM ROOM, then PATTERN INFO, then SONG INFO |
+| FX | DRUM MODS | PATTERN INFO, then SONG INFO |
 | GLO | GLOBAL MIDI CHANNELS | The other global pages (no DUMP). Held a second: the RND pages |
 | SEL | ENTER: does what the lit function asks | |
 | PLAY | Run or stop, on any page | |
@@ -702,16 +702,7 @@ notes in the pattern, TRANSPORT doesn't start the bass's sequence with the drums
 other. The part is saved with the drums' patterns, and in a backup. A backup from v0.9.4 or earlier still restores,
 with the bass's parts empty.
 
-FX again opens DRUM ROOM, the small room the drums ring in. Each knob starts at 64, the room as modelled. The settings are kept through a restart.
-
-| Control | What it does |
-| --- | --- |
-| K1 · DECAY | The tail's length, 0.11 to 1.74 seconds (0.45 by default). |
-| K2 · TONE | The tail's brightness: lower is a softer, more damped room. |
-| K3 · INPUT TONE | How bright the hits are going into the room. |
-| K4 · LEVEL | The room's level, from off to about twice the default. Each drum's own send into the room stays as voiced. |
-
-![DRUM ROOM: the Decay, Tone, Input Tone and Level knobs on their plate](img/screen-drum-room.png "DRUM ROOM (FX, twice)")
+The drums ring in the reverb every instrument shares. How much of them goes in is the drums' REVERB on MIX HOME, and the reverb itself (DECAY, TONE, INPUT TONE) is MIX REVERB, FX on MIX HOME: see [Mix Something 850](#mix-something-850). Each drum's own send into it stays as voiced.
 
 ### MIDI
 
@@ -790,8 +781,8 @@ piano's CC channel) is recorded too. The part plays on the piano, out on its MID
 ROUTE: with PIANO>BASS on, the part plays the bass as well. ERASE PATTERN and COPY PATTERN on the drums take the
 piano's part with the drums'. The parts hold about 1,850 notes in all.
 
-Its sound is synthesised, each key's tone and decay modelled on recordings of a real 368X; its tail is the room
-Drum Something 400 uses. LUTE is the harpsichord's tone through the 368X's lute filter (a low pass about 1.3 kHz),
+Its sound is synthesised, each key's tone and decay modelled on recordings of a real 368X; its tail is the reverb
+all the instruments share (its REVERB on MIX HOME). LUTE is the harpsichord's tone through the 368X's lute filter (a low pass about 1.3 kHz),
 its level set by ear, as is how much softer a PP toggle is: the recordings can't measure those.
 
 ### Organ Something B3
@@ -887,14 +878,15 @@ percussion, 22 its THIRD, 23 SOFT, 24 FAST, 30 the vibrato, 25 its knob, 26 the 
 27 the brake, 11 the swell pedal. For an on or off, 64 and up is on.
 
 If the FM-1 runs short of time, for example the bass, the piano, the organ and the drums all playing big chords at
-once, it thins the organ's quietest tonewheels and the piano's oldest notes first, and says OVERLOAD VOICES CUT,
-rather than crackle.
+once, it fades out the piano's quietest released notes first (never a note held by a key or the pedal), then thins
+the organ's quietest tonewheels (never under 36), rather than crackle. It says nothing; GLO's CPU1 readout counts what
+it trimmed (see Global settings).
 
 ### Space Something 201
 
 Space Something 201 is a tape echo and spring reverb inspired by the Roland RE-201 Space Echo, the 1974 tape loop with
 three playback heads and a three-spring reverb tank. It isn't an instrument: the synth, the drums and the electric piano
-each send into it, and it plays back on the master. Tap HOME on Organ Something B3's HOME to reach it; the keys go
+each send into it, and it comes back on MIX HOME's MASTER SPACE. Tap HOME on Organ Something B3's HOME to reach it; the keys go
 on playing the electric piano there. Its HOME has its name, the mode (which heads, and the spring) and the whole front
 panel, its knobs as they're set, its VU meter and PEAK lamp live.
 
@@ -928,7 +920,7 @@ the knob as it turns.
 
 | Page | Control | What it does |
 | --- | --- | --- |
-| HOME | SELECT · VOLUME | The echo's own volume: its echo and reverb together, as every instrument's on SELECT. On ECHO INPUT and ECHO PANEL too |
+| HOME | SELECT · VOLUME | The echo's own volume: its echo and reverb together, as every instrument's on SELECT. On ECHO INPUT and ECHO PANEL too, and MASTER SPACE on MIX HOME |
 | HOME | ALGO · INPUT | INSTRUMENT VOLUME, as on ECHO INPUT |
 | HOME | PRESET · MODE | The MODE SELECTOR: 1 to 11 and REVERB ONLY |
 | HOME | K1 · REPEAT RATE | The tape's speed: the time between repeats |
@@ -940,8 +932,10 @@ the knob as it turns.
 | ECHO PANEL | PRESET · BASS, ALGO · TREBLE | The echo's lows and highs, about 10 dB either way |
 | ECHO PANEL | K1 to K4 | As on HOME |
 | ECHO MODS | PRESET · TEMPO SYNC | REPEAT RATE picks a note at the tempo instead (an 8th, an 8th triplet, a 16th, a 16th triplet or a 32nd, slow to fast), halved or doubled to stay in the RE-201's range |
-| ECHO MODS | K1 to K4 · BASS, DRUM, PIANO, ORGAN SEND | How much of each instrument goes into it, after its own volume. All are off at first |
-| ECHO TAPE | K4 · WOW | The tape's wobble, from none to a worn machine's; 13, the default, a well-kept one's (SEL after ECHO MODS) |
+| ECHO MODS | K1 to K4 · BASS, DRUM, PIANO, ORGAN SEND | How much of each instrument goes into it. All are off at first. The same sends as MIX HOME's SPACE |
+| ECHO SENDS | K1 to K4 · PRE or POST | Each send's switch (SEL after ECHO MODS): POST (the default) takes the instrument after its own volume, PRE before it, so the echo goes on as the instrument fades. PRE lights under ECHO MODS' sends too. A send MIX HOME mutes, or another channel's solo silences, stops |
+| ECHO TAPE | K3 · PAN | The echo's return in the mix, left to right (SEL after ECHO SENDS) |
+| ECHO TAPE | K4 · WOW | The tape's wobble, from none to a worn machine's; 13, the default, a well-kept one's |
 | ECHO VOICE | SELECT · FEEDBACK | INTENSITY's loop gain, x0.5 to x1.5: where the repeats run away |
 | ECHO VOICE | ALGO · MULTI-HEAD | The feedback again when two or three heads play (modes 4, 8 to 11), x0.5 to x1.5: below x1, a mode with more heads runs away no sooner than one head |
 | ECHO VOICE | PRESET · SATURATION | Where the tape compresses, x0.25 (early, thick) to x4 (late, clean) |
@@ -956,6 +950,65 @@ the knob as it turns.
 Its knobs keep themselves with the GLO settings, so SAVE has nothing to do here, and MIDI CCs set them too (see
 [Control changes](#control-changes)). Its sound is modelled on measurements of a software RE-201, AudioThing's Outer Space 2, and
 on Roland's own service notes and owner's manual.
+
+### Mix Something 850
+
+Mix Something 850 is the mixer for all of it, its front panel inspired by the Acoustic 850 mixer and its mix bus by
+the Bastl Bestie. It isn't an instrument: the bass, the drums, the piano and the organ each have a channel, the
+Space Echo and the reverb come back on its master, and a limiter holds the whole mix under its ceiling. Tap HOME on
+Space Something 201's HOME to reach it, and HOME again to go back to the bass. Its HOME shows the whole 850 front,
+with the limiter's CEILING and its LIMIT lamp at the top right.
+
+![MIX HOME: MIX SOMETHING 850 above the whole 850 front, CEILING -0.3 DB at the top right](img/screen-mix-home.png "Mix Something 850")
+
+| Control | What it does |
+| --- | --- |
+| K1 to K4 | The bass's, the drums', the piano's and the organ's channel VOLUME: OFF, -12 dB at 32, 0 dB (unity) at noon, up to +20 dB, which drives the mix bus harder. The camera dives in on MIX CHANNELS as it turns |
+| PRESET · MASTER SPACE | The Space Echo's return (its own volume, SELECT on the echo's pages). The camera dives in on MIX MASTER |
+| ALGO · MASTER REVERB | The reverb's return, from off to about twice the default (64) |
+| F3, G3, A3, B3, C4 | Mute the bass, the drums, the piano, the organ and the echo; again: on. A channel's key is lit while it plays |
+| F4 to C5 (an octave up) | Solo them, the same order: only the soloed channels play. Lit while soloed. Muted or silenced by a solo, a channel's sends into the echo and the reverb stop too |
+| SEL | Its views in turn (below) |
+| FX | MIX REVERB; again, back to where you were |
+| REC + OCT−, REC + OCT+ | The motion recorder: MIX HOME's knobs, mutes and solos (see Motion recorder) |
+| HOME held | The KEYBOARD LOCK keeps the keys on MIX: its mutes and solos from any page, their keys lit |
+
+The FM-1's MASTER knob comes after the mix and sets only the headphones and the speaker: the USB audio's master is the
+mix at full level, a line out. The mix's settings keep themselves with the GLO settings (SAVE has nothing to do here).
+
+**SEL** goes round MIX CHANNELS' four views, MIX MODS' four, then MIX MASTER. Each view lights its column, K1 to K4
+the bass, the drums, the piano and the organ in it, and PRESET and ALGO stay MASTER SPACE and MASTER REVERB.
+
+![MIX CHANNELS: four channel rows, each with VOLUME, TREBLE, BASS and REVERB knobs and its IN/OUT rocker](img/screen-mix-channels.png "MIX CHANNELS (SEL)")
+
+| View | K1 to K4 |
+| --- | --- |
+| VOLUME | Each channel's VOLUME, as on HOME. The IN/OUT rocker beside each row shows it playing, or OUT while it's muted or silenced by a solo |
+| TREBLE | A shelf above about 5 kHz, -15 to +15 dB, flat at noon |
+| BASS | A shelf below about 100 Hz, -15 to +15 dB, flat at noon |
+| REVERB | How much of each channel goes into the reverb. The drums and the piano start at 64, the bass and the organ off |
+| SPACE | How much of each goes into the Space Echo: the same sends as ECHO MODS' |
+| PAN | Each channel's pan, L64 to R63, C in the middle |
+| BEASTIE | The mix bus, a knob each, as labelled: K1 FEEDBACK, the mix fed back into itself (off at first; turned up it saturates, and near full it rings by itself, with nothing playing). K2 TONE, the feedback's colour, the pitch of its howl. K3 DRIVE, the bus's overdrive. K4 CEILING, the limiter's ceiling, 0.0 to -12.7 dB (-0.3 dB at first) |
+| DUCK | The kick's duck: K1 the bass, K3 the piano, K4 the organ dip under each kick, deeper the harder it's hit, up to 30 dB (OFF at first). K2, on the drums' row, how fast they come back: 20 ms to 1 s (about 140 ms at first). The IN/OUT rocker beside each row shows it: IN while that channel ducks (the drums' row: while any does) |
+
+![MIX MODS on its BEASTIE view: SPACE, PAN, BEASTIE and DUCK columns, FEEDBACK, TONE, DRIVE and CEILING taped under the BEASTIE knobs](img/screen-mix-mods.png "MIX MODS (SEL, six times)")
+
+**MIX MASTER** is the master section up close: its VU meter shows how much the limiter takes off, and the LIMIT lamp
+lights while it does. PRESET is MASTER SPACE and ALGO MASTER REVERB; K1 to K4 set nothing here.
+
+![MIX MASTER: the VU meter, the LIMIT lamp, MASTER SPACE and MASTER REVERB](img/screen-mix-master.png "MIX MASTER (SEL, nine times)")
+
+**MIX REVERB** (FX) is the reverb every instrument shares, a small room. Each knob starts at 64, the room as
+modelled; its level is MASTER REVERB.
+
+| Control | What it does |
+| --- | --- |
+| K2 · DECAY | The tail's length, 0.11 to 1.74 seconds (0.45 by default) |
+| K3 · TONE | The tail's brightness: lower is a softer, more damped room |
+| K4 · INPUT TONE | How bright the sound is going into the room |
+
+![MIX REVERB: the DECAY, TONE and INPUT TONE knobs on their plate](img/screen-mix-reverb.png "MIX REVERB (FX)")
 
 ## 7. Patches and saving
 
@@ -1270,10 +1323,11 @@ firmware's version (VERSION v0.9.5). The on/off settings are slide switches.
 On every GLO page, the right of the page's own bar shows the audio's load (for a moment after a change, what changed
 instead), for example **CPU0 34/41**. The first number is the
 load now, as a percentage of the time the FM-1 has to make each block of sound. The second is the highest it reached
-in the last five seconds. **CPU1** under it is the FM-1's second core, which makes the Piano Something's sound and
-runs the Space Echo, its spring reverb and the drums' room beside the first (**CPU1 OFF**: one core is doing it all). If the sound ever misses its deadline (a dropout, heard as
+in the last five seconds. **CPU1** under it is the FM-1's second core, which shares the sound's work with the first (the
+piano's voices split between them, the organ, the Space Echo and the reverb) (**CPU1 OFF**: one core is doing it all). If the sound ever misses its deadline (a dropout, heard as
 a click), a count follows in cyan, for example **CPU0 97/100 !2**, and stays until the FM-1 is switched off. A click without the count going up came
-from something else. A write to memory (SAVE, a patch change, and the sequence and GLO settings keeping themselves) holds
+from something else. A count after CPU1, for example **CPU1 52/56 ~37**, is how many voices the overload's guard has
+faded to keep up (see Organ Something B3). A write to memory (SAVE, a patch change, and the sequence and GLO settings keeping themselves) holds
 up the sound for a moment. In silence nothing is heard and it isn't counted; while something is sounding, it counts.
 
 ![GLO MIDI CHANNELS: the Bass, Drums, Piano and Organ note channel knobs](img/screen-glo-channels.png "GLO: MIDI CHANNELS")
@@ -1490,6 +1544,12 @@ Over the USB cable the FM-1 is also a sound card. A computer can record what it 
 and can play through it: choose "Bass Something 2 FM-1" as the output, and its sound comes out of the FM-1's speaker and
 headphones, mixed with the FM-1's own, at MASTER's volume.
 
+Its input has eight channels: the mix on 1 and 2, at full level whatever MASTER is set to (MASTER sets only the
+headphones and the speaker), then each instrument alone, as it comes into MIX HOME before its channel's knobs: the
+bass on 3, the drums on 4, the piano on 5, the Space Echo's return on 6 and the organ's left and right on 7 and 8.
+Most apps record 1 and 2; a DAW can take every channel as its own track. While a screen mirror watches (below), 3 to
+8 are silent.
+
 The speaker has one driver, so it plays left and right summed to mono, and a sound panned to either side is not lost. Headphones stay in stereo. The FM-1 knows when something is in the headphone jack, so SPEAKER (GLO AUDIO) only ever changes the speaker.
 
 That output is also the FM-1's Ext input, as the Bass Station II's Ext In socket is: turn the mixer's Ext up (SUB OSC + MIXER,
@@ -1497,6 +1557,24 @@ K3 to Ext, then K4) and the computer's sound goes through the synth instead, int
 the filter, the amp envelope and the distortion. Like the Bass Station II's, you hear it only while a note plays (the
 amp envelope opens it), so hold a key, use LATCH, or let the arp or the sequencer play the envelope. Its two sides are
 mixed into one, as the synth is mono. With Ext at 0 the computer's sound plays straight through, as above.
+
+### Screen mirroring
+
+The FM-1's screen and panel can show live on an iPhone or a computer, over the USB cable. There's nothing to turn on:
+connect the FM-1 and open a mirror app, and it starts; close the app or unplug, and it stops.
+
+- **FM-1 Live** on an iPhone: connect the FM-1 to the phone by USB cable and open the app.
+- **FM-1 Big Screen** on a computer ([pfkellogg/fm1-mirror](https://github.com/pfkellogg/fm1-mirror)): connect the FM-1 by USB and open it.
+
+It's USB only, not Bluetooth, and USB HOST (GLOBAL CONNECT) must be OFF. While a viewer watches, and for ten seconds
+after it stops:
+
+- The USB audio's instrument channels (3 to 8) are silent; the mix on 1 and 2 plays on.
+- The HOMEs' animations (the scope, the piano's bars, the meters) run at a third of their rate.
+- The overload's guard steps in a little sooner.
+
+All three leave the FM-1 more time for its sound, as the mirror's USB traffic takes some. A busy song can still click
+now and then, with FM-1 Live most of all: turn on CPU BOOST (GLOBAL AUDIO), or mirror lighter songs.
 
 ---
 
@@ -1512,7 +1590,8 @@ emulator does the same, with your own screen reader or with its built-in voice.
 ## 12. Troubleshooting
 
 **No sound:** turn MASTER up. Check the mixer's levels on SUB OSC + MIXER (EDIT three times) and the Frequency on the FILTERS (FX); a random sound can be
-quiet. On GLOBAL KEYS, LOCAL must be ON for the keys to play.
+quiet. On GLOBAL KEYS, LOCAL must be ON for the keys to play. On MIX HOME, check the channel isn't muted (its key
+dark) or silenced by another's solo, and that its VOLUME isn't OFF.
 
 **A key plays the wrong sound, a different one on each key:** AFX mode is on (AFX at the bottom, left of VOL). Hold ARP or
 SEQ for a second to turn it off.
@@ -1528,7 +1607,10 @@ the lit OCT button. Changing the octave lets every held note go.
 **An editor doesn't receive or send dumps:** SysEx goes over USB only. Choose the FM-1 as the editor's MIDI input to
 receive and as its MIDI output to send.
 
-**The drums are too loud or too quiet against the synth:** turn the drums' MASTER (K2 on a drum page), or one drum's VOLUME (K3).
+**The drums are too loud or too quiet against the synth:** turn the drums' VOLUME on MIX HOME (K2), the drums' MASTER (K2 on a drum page), or one drum's VOLUME (K3).
+
+**Clicks while the screen is mirrored:** the mirror's USB traffic takes some of the FM-1's time. Turn on CPU BOOST
+(GLOBAL AUDIO, from the next start), or mirror lighter songs (see Screen mirroring).
 
 **A Bluetooth MIDI device won't connect, or a computer can't find the FM-1:** Bluetooth MIDI has one link at a time.
 Disconnect the other one first: REC on GLOBAL CONNECT drops a device; disconnect the computer or phone from its own

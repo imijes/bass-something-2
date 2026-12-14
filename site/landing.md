@@ -1,6 +1,6 @@
 # Bass Something 2
 
-**DAWless-in-a-box, inspired by my buddy's setup: Bass Station 2, Drumtraks, Electra-piano, B3 Organ, Space Echo, and acts as a Cyma Forma RND synth companion.**
+**DAWless-in-a-box, inspired by my buddy's setup: Bass Station 2, Drumtraks, Electra-piano, B3 Organ, Space Echo, a mixer, and acts as a Cyma Forma RND synth companion.**
 
 ![HOME tapped round the five: the camera panning from Bass Something 2's panel to Drum Something 400, Piano Something 368X, Organ Something B3, Space Something 201 and back](manual/img/screen-tour.gif "Five instruments on one FM-1")
 ![A walk round the organ: a chord, the 8' drawbar's dive, the Leslie's cabinet and its rotors speeding up to tremolo and back, the vibrato knob turned up close, and HOME again](manual/img/screen-walk.gif "A walk round the organ and its Leslie")
@@ -20,7 +20,7 @@ Blam! We got a B3 and Leslie now! But wait, that B3 needs to have some real MOJO
 in holy water, or a dirty old Barn Find.
 
 What about modifications? There are so many "hardware" modifications to each of the instruments. MIDI? So much MIDI! We
-got TRS MIDI IN, USB MIDI IN / OUT, BLUETOOTH. USB Audio IN / OUT, BLUETOOTH Out. BLUETOOTH PROXIMITY TIED TO ALMOST ANY
+got TRS MIDI IN, USB MIDI IN / OUT, BLUETOOTH. USB Audio IN / OUT. BLUETOOTH PROXIMITY TIED TO ALMOST ANY
 MIDI PARAMETER?! WHAT?!
 
 But that's not all! Every instrument can be assigned its own MIDI channel AND a completely different MIDI channel for
@@ -38,15 +38,17 @@ setup, so I added an RND synth companion as well. There's a bunch more cool stuf
 
 Bass Something 2 turns the M-VAVE FM-1 into a monosynth inspired by the Novation Bass Station II: two oscillators and a sub,
 ring modulation and noise, a Classic or Acid filter with drive, two envelopes, two LFOs, distortion, the Bass Station
-II's 32 arp rhythms with its 32-step sequencer (four sequences) and 32 patches. Patches go to and from a Bass Station II editor as SysEx, and
-MIDI comes in over USB, Bluetooth and TRS, and goes out over USB and Bluetooth, and the sound can play through
-Bluetooth headphones or a speaker.
+II's 32 arp rhythms with its 32-step sequencer (four sequences) and 128 named patches. Patches go to and from a Bass Station II editor as SysEx, and
+MIDI comes in over USB, Bluetooth and TRS, and goes out over USB and Bluetooth.
 
 A second instrument plays beside the synth: Drum Something 400, a drum machine inspired by the Sequential Circuits
 Drumtraks, with 13 synthesized drums, patterns, songs and MIDI out. A third, Piano Something 368X, is an electric piano
 inspired by the RMI Electra-piano 368X, with its own sequenced part on each drum pattern, and a fourth, Organ Something B3, a tonewheel organ inspired by the
 Hammond B-3 with its Leslie speaker, two manuals and its own part too. Space Something 201 is a tape echo and spring
-reverb inspired by the Roland RE-201, and all four instruments can send into it.
+reverb inspired by the Roland RE-201, and all four instruments can send into it. Mix Something 850 mixes them all,
+inspired by the Acoustic 850 mixer with a mix bus after the Bastl Bestie: a channel each with its tone and reverb,
+pans, mutes and solos on the keys, a kick duck, feedback, drive and a limiter. The screen can be mirrored to an
+iPhone or a computer over USB.
 
 It's also a companion for Cyma Forma's RND Synth (firmware 1.4): 32 seed slots with their locks, and a mixer for its
 four tracks.
