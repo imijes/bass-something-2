@@ -769,7 +769,20 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
             ol[i] = orr[i] = 0.0f;
         return;
     }
-    if (b3.scan) {                           /* the scanner: V1-3 the delay alone, C1-3 a third through it, the rest dry; its
+    /* only the rotors' wind left (ROTOR NOISE on, no key, click, thud or clunk, the lines and the preamp settled):
+     * the horn's path alone, its wind through its lines and microphones as ever; the preamp, the crossover, the
+     * voicing and the drum skipped, their outputs silence (the idle Leslie's cost, about 15 % of a block) */
+#ifdef PLAT_HOST
+    const int wo = b3.tail > B3_LES_N + B3_SCAN_N + 4096u && b3.th_in == 0.0f && b3.th1 == 0.0f && b3.mc_e <= 1e-6f
+                   && !b3_test_direct;
+#else
+    const int wo = b3.tail > B3_LES_N + B3_SCAN_N + 4096u && b3.th_in == 0.0f && b3.th1 == 0.0f && b3.mc_e <= 1e-6f;
+#endif
+    if (wo && b3.scan) {                     /* (the scanner's sweep on, its line silent) */
+        b3.sc_ph += B3_SCAN_HZ * B3_CH / B3_RATE;
+        b3.sc_ph -= b3.sc_ph >= 1.0f ? 1.0f : 0.0f;
+        b3.sc_w += B3_CH;
+    } else if (b3.scan) {                    /* the scanner: V1-3 the delay alone, C1-3 a third through it, the rest dry; its
                                               * sweep's ends */
         static const float DEPTH[6] = {0.00066f, 0.00128f, 0.00178f, 0.0005f, 0.0008f, 0.0015f},   /* (V1 V2 V3: 36, 69,
                                               * 96 cents p-p, measured; C1 C2 C3's sweeps and dry shares fitted to
@@ -830,9 +843,13 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
          * loses it; its gains slewed over the step (no steps heard as it moves) */
         const float dlo = (b3.sw_tlo - b3.sw_lo) * (1.0f / B3_CH), dhi = (b3.sw_thi - b3.sw_hi) * (1.0f / B3_CH);
         for (i = 0; i < B3_CH; i++) {
-            const float raw = bus[i] + (dbus[i] + pbus[i]) * 0.125f;
-            float x, y, hi, lo, out[2] = {0.0f, 0.0f};
+            float x, y, hi = 0.0f, lo = 0.0f, out[2] = {0.0f, 0.0f};
             uint32_t m;
+            if (wo) {
+                b3.sw_lo += dlo, b3.sw_hi += dhi;
+                goto wind;
+            }
+            const float raw = bus[i] + (dbus[i] + pbus[i]) * 0.125f;
             b3.sw_x += (raw - b3.sw_x) * (2.0f * FM_PI * 250.0f / B3_RATE);
             x = b3.sw_x * b3.sw_lo + (raw - b3.sw_x) * b3.sw_hi;
             if (b3.th_in != 0.0f || b3.th1 != 0.0f || b3.mc_e > 1e-6f) {   /* the thud's resonator (75 Hz, 40 ms) and
@@ -863,6 +880,7 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
                                               * high pass; the rest (y - lo) left a bass note half its level, the
                                               * low pass's phase not the note's) */
             hi = b3_bq(b3_bq(hi, b3.eq[0], b3_eq_b[0], b3_eq_a[0]), b3.eq[1], b3_eq_b[1], b3_eq_a[1]) * b3_eq_hg;
+        wind:
             if (hwind > 0.0f) {              /* the rotors' wind on the horn's path: noise in its middle band, so it
                                               * moves as the horn's own sound does */
                 float n;
@@ -874,7 +892,9 @@ static B3_HOT void b3_chunk(float *ol, float *orr)
                 hi += hwind * (b3.hw1 - b3.hw2);
             }
             b3_les[0][b3.lw & (B3_LES_N - 1u)] = hi;
-            if (b3.lw & 1u) {                /* the drum at half the rate (all it carries under 800 Hz, the low pass's
+            if (wo)
+                ;                            /* (the drum silent: its line's last left as it was) */
+            else if (b3.lw & 1u) {           /* the drum at half the rate (all it carries under 800 Hz, the low pass's
                                               * before it): a pair's mean in, its line in half samples; out, each
                                               * microphone halfway between its last two (a sample later) */
                 const float *l = b3_les[1];

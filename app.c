@@ -3587,6 +3587,7 @@ static void zoom_se(uint32_t p);             /* ECHO HOME's knob: in on its clos
 static void zoom_mix(uint32_t p);            /* MIX HOME's: in on MIX CHANNELS or MIX MASTER */
 static void zoom_cc_in(const param_t *q);
 static void zoom_dt_cc(uint32_t cc);
+static void zoom_dt_tempo(void);
 static void zoom_views(const uint8_t *v);
 static void cc_apply(uint32_t cc, uint32_t v, int echo)   /* the main loop's: a CC on CC CHAN, number and value;
                                               * echo: on the piano's CC channel, the Space Echo's alone */
@@ -5200,9 +5201,11 @@ static int home_knob(uint32_t p)
         return (p == EN_SELECT || p == EN_PRESET || p == EN_ALGO || p >= EN_K1)
                && (ui.page == PG_RHOME || ui.page == PG_RVIEW || (zoom.home && (zoom.hp == PG_RHOME || zoom.hp == PG_RVIEW)
                                                                     && zoom.g == PG_RSEL && zoom.ke == p));
-    if (ui.drum)
-        return (p == EN_K3 || p == EN_K4) && !set.zoom_off
-               && (ui.page == PG_DHOME || (zoom.home && zoom.hp == PG_DHOME && DCH_PAGE(zoom.g) && zoom.ke == p));
+    if (ui.drum)                             /* (K1 the tempo: in on the displays, the SEQ page's; K3 and K4 the drum's
+                                              * Channel page) */
+        return (p == EN_K1 || p == EN_K3 || p == EN_K4) && !set.zoom_off
+               && (ui.page == PG_DHOME || (zoom.home && zoom.hp == PG_DHOME && zoom.ke == p
+                                           && (p == EN_K1 ? zoom.g == PG_DPAT : DCH_PAGE(zoom.g))));
     if (p == EN_PRESET || p == EN_ALGO)
         return 0;
     return ui.page == PG_HOME
@@ -5271,7 +5274,9 @@ static void home_knob_turn(uint32_t p, int32_t e)
     knob_text(p, t);
     app_say(knob_title(p), t);
     ui.page = pg;
-    if (ui.drum)
+    if (ui.drum && p == EN_K1)
+        zoom_dt_tempo();
+    else if (ui.drum)
         zoom_dt_cc((p == EN_K3 ? DT_CC_VOL : DT_CC_TUNE) + ui.dt_sel);
     else if (!set.zoom_off)
         zoom_cc_in(&PARAMS[HOME_KNOB_PAGE(p)][p]);
@@ -9822,7 +9827,12 @@ static void glo_chan_draw(void)
         const param_t *q = knob_param(EN_K1 + i);
         const uint32_t v = (uint32_t)param_get(q, &set);
         print_c(x, GLO_ROW - 30, NAME[i], P_CYAN);
-        print_knob(x, GLO_ROW, 14, q, EN_K1 + i, 1, CHAN_NAME[i == 3u ? o_ch(v) : v], 0);
+        if (i == 3u) {                       /* (the organ's: stored swapped, o_ch; its knob where it's shown) */
+            bs2_knob(x, GLO_ROW, 14, (int32_t)o_ch(v) - q->lo, q->hi - q->lo, knob_lit(EN_K4) ? KF_LIT : 0u);
+            tag(x, GLO_ROW, EN_K4);
+            print_c(x, GLO_ROW + 18, CHAN_NAME[o_ch(v)], P_SILK);
+        } else
+            print_knob(x, GLO_ROW, 14, q, EN_K1 + i, 1, CHAN_NAME[v], 0);
     }
 }
 /* GLOBAL CONNECT: what the FM-1 is joined to and what goes out to it: the USB host (K1, on K2: a USB MIDI device on the
@@ -11425,6 +11435,9 @@ static void dfn_tags(void)                   /* what turns here: PRESET and ALGO
         tag(left && !dt_knobs_split() ? xl : xr, y, EN_ALGO);
     dt_tag_away(EN_SELECT, 50);
     dt_tag_away(EN_K1, 100);
+    if (zoom.home && zoom.hp == PG_DHOME && zoom.g == PG_DPAT && ui.page == PG_DPAT)   /* (HOME's K1 dive: on in to the
+                                              * two displays, over its tag's aim) */
+        zoom.tx = (int16_t)((xl + xr) / 2), zoom.ty = (int16_t)y;
     dt_tag_away(EN_K2, 150);
     dt_tag_away(EN_K3, 100);
     dt_tag_away(EN_K4, 150);
@@ -11775,6 +11788,14 @@ static void zoom_dt_cc(uint32_t cc)          /* a drum's CC (dt_cc): its channel
     const int32_t x = dt_px(DT_CH_U[c]), X = dt_px(DT_CH_U[c + 1u]), h = dt_py(642) - dt_py(409);   /* (its channel's box) */
     zoom.dnew = (uint8_t)d;
     zoom_dive(PG_DHOME, PG_DCH1 + c, vol ? EN_K3 : EN_K4, 0, (int16_t)((x + X) / 2), (int16_t)(dt_py(409) + h / 2),
+              fm_log2f(fm_minf(fm_minf(240.0f / (float)(X - x), (float)TALL_H / (float)h), 6.0f)));
+}
+static void zoom_dt_tempo(void)             /* the drums' HOME's K1, the tempo: in on its two displays and keypad, the SEQ
+                                              * page's (PATTERN's) left box */
+{
+    const int32_t x = dt_px(643), X = dt_px(852), y = dt_py(57), h = dt_py(350) - y;
+    zoom.dnew = ui.dt_sel;
+    zoom_dive(PG_DHOME, PG_DPAT, EN_K1, 0, (int16_t)((x + X) / 2), (int16_t)(y + h / 2),
               fm_log2f(fm_minf(fm_minf(240.0f / (float)(X - x), (float)TALL_H / (float)h), 6.0f)));
 }
 static void dhome_draw(void)
