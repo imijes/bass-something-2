@@ -992,33 +992,32 @@ B3_IN void b3_noises(float *mid, float *side, uint32_t n)
 B3_HOT uint32_t b3_job(float *mid, float *side, uint32_t n)
 {
     float ol[B3_CH], orr[B3_CH], pk = 0.0f;
-    uint32_t i, j;
+    uint32_t i, j, on = 0;
     for (i = 0; i < n; i++)
         mid[i] = side[i] = 0.0f;
     b3_pk_out = 0.0f;
-    if (!b3.awake) {
-        b3_noises(mid, side, n);
-        return 0;
-    }
-    if (b3.quiet > B3_LES_N + B3_SCAN_N + 4096u && !b3.dirty && !b3.nact) {   /* (silent: the rotors turn on alone) */
+    if (!b3.awake)
+        ;
+    else if (b3.quiet > B3_LES_N + B3_SCAN_N + 4096u && !b3.dirty && !b3.nact) {   /* (silent: the rotors turn on alone) */
         for (i = 0; i + B3_CH <= n; i += B3_CH)
             b3_chunk(ol, orr);
-        b3_noises(mid, side, n);
-        return 0;
-    }
-    for (i = 0; i + B3_CH <= n; i += B3_CH) {
-        b3_chunk(ol, orr);
-        for (j = 0; j < B3_CH; j++) {
-            mid[i + j] = 0.5f * (ol[j] + orr[j]);
-            side[i + j] = 0.5f * b3.width * (ol[j] - orr[j]);
-            {                                /* (no call: the fast code's) */
-                const float a = mid[i + j] < 0.0f ? -mid[i + j] : mid[i + j];
-                pk = a > pk ? a : pk;
+    } else {
+        on = 1;
+        for (i = 0; i + B3_CH <= n; i += B3_CH) {
+            b3_chunk(ol, orr);
+            for (j = 0; j < B3_CH; j++) {
+                mid[i + j] = 0.5f * (ol[j] + orr[j]);
+                side[i + j] = 0.5f * b3.width * (ol[j] - orr[j]);
+                {                            /* (no call: the fast code's) */
+                    const float a = mid[i + j] < 0.0f ? -mid[i + j] : mid[i + j];
+                    pk = a > pk ? a : pk;
+                }
             }
         }
     }
-    b3_noises(mid, side, n);
-    b3_pk_out = pk;
-    return 1;
+    b3_noises(mid, side, n);                 /* (once: inlined, its one copy) */
+    if (on)
+        b3_pk_out = pk;
+    return on;
 }
 #endif
