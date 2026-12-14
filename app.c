@@ -1965,12 +1965,15 @@ static PLAT_RAM_CODE __attribute__((flatten)) void voice_run(float *out, uint32_
                     + (k->ext ? k->le * (float)(k->ext[2u * j] + k->ext[2u * j + 1u]) : 0.0f));
         voice.o1 = o1;
         voice.o2 = o2;
-        if (k->ofm) {                 /* Osc Filter Mod: oscillator 2 (as it is, before its level) on the cutoff,
+        {
+            const fcoef_t *fc = k->fc;
+            if (k->ofm) {             /* Osc Filter Mod: oscillator 2 (as it is, before its level) on the cutoff,
                                               * up to 3 octaves either way (the guide gives no scale) */
-            fcoef_fm(k->fm, k->fc, vm_exp2f(k->ofd * o2));
-            s = ladder(&voice.flt, k->fm, s);
-        } else
-            s = ladder(&voice.flt, k->fc, s);
+                fcoef_fm(k->fm, k->fc, vm_exp2f(k->ofd * o2));
+                fc = k->fm;
+            }
+            s = ladder(&voice.flt, fc, s);   /* (one copy: inlined) */
+        }
         /* the output's coupling (a one-pole high pass at 5 Hz): what DC the filter passes (the ring's, a tanh's
          * on an uneven wave) settles while the voice runs between notes, so the amplifier's gate is no step */
         voice.dc_y = s - voice.dc_x + DC_POLE * voice.dc_y;
