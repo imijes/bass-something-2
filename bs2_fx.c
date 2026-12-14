@@ -199,35 +199,38 @@ FX_HOT __attribute__((noinline)) static float mx_aa_edge(float x, float x1)   /*
     const float d = x - x1;
     return fm_fabsf(d) > 1e-3f ? (mx_satf(x) - mx_satf(x1)) / d : mx_sat(0.5f * (x + x1));
 }
-FX_HOT __attribute__((noinline)) static float mx_aa(float *z, float x)   /* (both inside +-1.5, the slope with no
-                                              * divide: (x + x1)(1/2 - (x^2 + x1^2)/27); both past it on one side, flat) */
+FX_HOT __attribute__((noinline)) static float mx_aa_far(float x, float x1, float q, float q1)   /* (past +-1.5:
+                                              * both on one side, flat; else across the knee, the slope) */
+{
+    return q >= 2.25f && q1 >= 2.25f && (x > 0.0f) == (x1 > 0.0f) ? (x > 0.0f ? 1.0f : -1.0f) : mx_aa_edge(x, x1);
+}
+FX_IN float mx_aa_in(float *z, float x)      /* (both inside +-1.5, the common case, inline: the slope with no divide,
+                                              * (x + x1)(1/2 - (x^2 + x1^2)/27); the rest out of line) */
 {
     const float x1 = z[0], q = x * x, q1 = z[1];
-    float y;
     z[0] = x, z[1] = q;
-    if (q < 2.25f && q1 < 2.25f)
-        y = (x + x1) * (0.5f - (q + q1) * (1.0f / 27.0f));
-    else if (q >= 2.25f && q1 >= 2.25f && (x > 0.0f) == (x1 > 0.0f))
-        y = x > 0.0f ? 1.0f : -1.0f;
-    else
-        y = mx_aa_edge(x, x1);
-    return y;
+    return q < 2.25f && q1 < 2.25f ? (x + x1) * (0.5f - (q + q1) * (1.0f / 27.0f)) : mx_aa_far(x, x1, q, q1);
 }
+FX_HOT __attribute__((noinline)) static float mx_aa(float *z, float x) { return mx_aa_in(z, x); }   /* (the strips'
+                                              * drives, retired: one copy) */
 static float mx_az[8][2];                    /* (the strips' drives: bass, drums, piano, organ L R, echo; the output's L R) */
 static float fb_az[2][2];
 #define mx_clip(d, x, k) ((d)->out * mx_aa(mx_az[k], (x) * (d)->in))
+#define mx_clip_in(d, x, k) ((d)->out * mx_aa_in(mx_az[k], (x) * (d)->in))   /* (the bus's and the output's: each
+                                              * sample, inline) */
 #else
+#define mx_clip_in(d, x, k) mx_clip(d, x, k)
 #define mx_clip(d, x, k) ((d)->out * mx_sat((x) * (d)->in))   /* (inline: a few multiplies, no divide) */
 #endif
-FX_HOT __attribute__((noinline)) static float fb_step(float x, uint32_t j, float k, float ch, float cl, float bias,
-                                                     float tb)   /* (bias: the sag's, tb its clip's; a sample's) */
+FX_IN float fb_step(float x, uint32_t j, float k, float ch, float cl, float bias, float tb)   /* (bias: the sag's, tb
+                                              * its clip's; a sample's) */
 {
     const float v = fb_z[j];
     float w;
     fb_lh[j] += (v - fb_lh[j]) * ch;
     fb_ll[j] += (v - fb_ll[j]) * cl;
 #if MX_AA
-    w = mx_aa(fb_az[j], (fb_lh[j] - fb_ll[j]) * k * (2.0f / MX_FS) + bias) - tb;
+    w = mx_aa_in(fb_az[j], (fb_lh[j] - fb_ll[j]) * k * (2.0f / MX_FS) + bias) - tb;
 #else
     w = mx_sat((fb_lh[j] - fb_ll[j]) * k * (2.0f / MX_FS) + bias) - tb;
 #endif
@@ -236,6 +239,13 @@ FX_HOT __attribute__((noinline)) static float fb_step(float x, uint32_t j, float
     fb_rng = fb_rng * 1664525u + 1013904223u;
     fb_z[j] = x + w * (0.5f * MX_FS) + (float)(int32_t)fb_rng * (MX_FS * 1e-7f / 2147483648.0f);
     return fb_z[j];
+}
+FX_HOT __attribute__((noinline)) static void fb_pair(float *l, float *r, float k, float ch, float cl, float bias,
+                                                     float tb)   /* (FEEDBACK on both sides, one call a sample, left
+                                              * first as before: the noise's order kept) */
+{
+    *l = fb_step(*l, 0, k, ch, cl, bias, tb);
+    *r = fb_step(*r, 1, k, ch, cl, bias, tb);
 }
 /* a channel's BASS and TREBLE (the 850's: first-order shelves, as a passive tone stack): its two one-poles' lows,
  * the bass's added (gb: its shelf's gain less 1), the treble's highs (x less its low) added; the gains ramped */
@@ -304,15 +314,15 @@ FX_HOT void mx_block(int32_t *lr, uint32_t n, const mx_par_t *p)
                 for (k = 0; k < NMX; k++)
                     gl[k] += dl[k], gr[k] += dr[k];
         }
-        l = mx_clip(&p->bus, l, 0), r = mx_clip(&p->bus, r, 1);   /* the mix into its rails (the Bestie's: every
+        l = mx_clip_in(&p->bus, l, 0), r = mx_clip_in(&p->bus, r, 1);   /* the mix into its rails (the Bestie's: every
                                               * channel's level there, a hot one pushing the rest down) */
         if (fbk > 0.0f) {
             float tb;
             bias += dbias, tb = mx_sat(bias);
-            l = fb_step(l, 0, fbk, ch, cl, bias, tb), r = fb_step(r, 1, fbk, ch, cl, bias, tb);
+            fb_pair(&l, &r, fbk, ch, cl, bias, tb);
         }
         if (odrv)
-            l = mx_clip(&p->od, l, 6), r = mx_clip(&p->od, r, 7);
+            l = mx_clip_in(&p->od, l, 6), r = mx_clip_in(&p->od, r, 7);
         a = fm_fabsf(l) > fm_fabsf(r) ? fm_fabsf(l) : fm_fabsf(r);
         pk = a > pk ? a : pk;
         ol[i] = l, or_[i] = r;

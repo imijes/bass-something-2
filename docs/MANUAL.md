@@ -989,7 +989,7 @@ the bass, the drums, the piano and the organ in it, and PRESET and ALGO stay MAS
 | REVERB | How much of each channel goes into the reverb. The drums and the piano start at 64, the bass and the organ off |
 | SPACE | How much of each goes into the Space Echo: the same sends as ECHO MODS' |
 | PAN | Each channel's pan, L64 to R63, C in the middle |
-| BEASTIE | The mix bus, a knob each, as labelled: K1 FEEDBACK, the mix fed back into itself (off at first; turned up it saturates, and near full it rings by itself, with nothing playing). K2 TONE, the feedback's colour, the pitch of its howl. K3 DRIVE, the bus's overdrive. K4 CEILING, the limiter's ceiling, 0.0 to -12.7 dB (-0.3 dB at first) |
+| BEASTIE | The mix bus, a knob each, as labelled: K1 FEEDBACK, the mix fed back into itself (off at first; turned up it saturates, and near full it rings by itself, with nothing playing). K2 TONE, the feedback's colour, the pitch of its howl. K3 DRIVE, the bus's overdrive. K4 CEILING, the limiter's ceiling, 0.0 to -12.7 dB (-0.3 dB at first). FEEDBACK and DRIVE work all the time, even with nothing playing, so above 0 they take some of the FM-1's time: with a dense song (more so while the screen is mirrored), turn them down if it clicks |
 | DUCK | The kick's duck: K1 the bass, K3 the piano, K4 the organ dip under each kick, deeper the harder it's hit, up to 30 dB (OFF at first). K2, on the drums' row, how fast they come back: 20 ms to 1 s (about 140 ms at first). The IN/OUT rocker beside each row shows it: IN while that channel ducks (the drums' row: while any does) |
 
 ![MIX MODS on its BEASTIE view: SPACE, PAN, BEASTIE and DUCK columns, FEEDBACK, TONE, DRIVE and CEILING taped under the BEASTIE knobs](img/screen-mix-mods.png "MIX MODS (SEL, six times)")
