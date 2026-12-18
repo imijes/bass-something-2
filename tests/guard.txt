@@ -15,11 +15,11 @@ midi 92 4A 20
 wait 300
 expect rmi_nv 5
 expect ovl 0
-# the load past the limit: the notes held (the pedal) never cut, counted all the same
+# the load past the limit: the notes held (the pedal) never cut, so none counted (the CPU1 readout's "~": trims done)
 ovl_test 90
 wait 20
 expect ovl 1
-expect ovl_trims >0
+expect ovl_trims 0
 wait 100
 expect rmi_nv 5
 # let go: their tails, quietest first, faded out a block each (not their own release's 60 ms to -40 dB)
@@ -43,11 +43,17 @@ midi 93 43 64
 midi 93 47 64
 wait 300
 expect b3_nact >20
+# the first core the slower (no wait for the second): the organ's wheels, the second core's, left alone
 ovl_test 90
 wait 300
 expect ovl 1
+expect b3_nact 44
+# the first core waiting for the second: now they're capped
+ovl_wtest 10
+wait 300
 expect b3_nact <44
 ovl_test 0
+ovl_wtest 0
 wait 8000
 expect ovl 0
 expect b3_nact >20

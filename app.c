@@ -1881,6 +1881,34 @@ static float b3_mid[APP_BLOCK] PLAT_POOL, b3_side[APP_BLOCK] PLAT_POOL;   /* the
                                               * stereo sides (its Leslie's two microphones: left plus, right minus) */
 static volatile uint32_t b3_on;              /* it sounded in the last block (sounding()) */
 #endif
+/* the piano's voices placed each block (rmi_c1): each sounding one to the core with less of its own work in the last
+ * block (the first: the bass, the drums, the FX bus; the second: the organ), a voice's cost as measured. Halved even
+ * and odd, the first core's worst blocks went over (the test song 2026-12-18: bass, piano and FX bus at once, 93-101 %,
+ * the second at ~50 %) */
+static uint32_t rmi_base0, rmi_base1;        /* each core's own work in the last block, the piano's left out (ticks) */
+static float rmi_vc;                         /* a voice's cost (ticks a block, smoothed) */
+static volatile uint32_t rmi_t1;             /* the second core's piano, the last block (ticks) */
+static void rmi_place(void)                  /* the render's, the notes all set, before the guard and the job */
+{
+#ifdef PLAT_HOST
+    rmi_c1 = 0xAAu;                          /* (the simulator's: as it was, its tests' sound the same each run) */
+#else
+    float e0 = (float)rmi_base0, e1 = (float)rmi_base1;
+    uint32_t i, m = 0;
+    if (!plat_cpu2_on() || !rmi_base1) {     /* (one core, or no measure yet) */
+        rmi_c1 = 0xAAu;
+        return;
+    }
+    for (i = 0; i < RMI_NV; i++)
+        if (rmi.v[i].key != RMI_NK) {
+            if (e1 < e0)
+                m |= 1u << i, e1 += rmi_vc;
+            else
+                e0 += rmi_vc;
+        }
+    rmi_c1 = m;
+#endif
+}
 static void c2_job(uint32_t n)
 {
     const uint32_t t0 = plat_ticks24();
@@ -1894,7 +1922,9 @@ static void c2_job(uint32_t n)
     const uint32_t t1 = plat_ticks24();
     prof_c2[1] = (t1 - t0) & 0xFFFFFFu;
 #endif
-    PLAT_FAR(rmi_job)(n, 1u);                /* (the RMI's odd voices; in RAM) */
+    const uint32_t tr = plat_ticks24();
+    PLAT_FAR(rmi_job)(n, 1u);                /* (the RMI's second half: rmi_place's; in RAM) */
+    rmi_t1 = (plat_ticks24() - tr) & 0xFFFFFFu;
     c2_ticks = plat_ticks24() - t0;
 #if PROF_TIMING
     prof_c2[0] = (plat_ticks24() - t1) & 0xFFFFFFu;
@@ -1933,6 +1963,7 @@ static int mirroring(void) { return ovl_mirror_at && plat_ms() - ovl_mirror_at <
                                               * meter): 30 a second, 10 while a viewer watches (the less streamed) */
 #ifdef PLAT_HOST
 static float ovl_test;                       /* (the tests': added to the last block's share, an overload made) */
+static float ovl_wtest;                      /* (and to the first core's wait for the second: the second the slower) */
 #endif
 static void ovl_look(uint32_t n)             /* the render's, each block's start */
 {
@@ -1951,19 +1982,27 @@ static void ovl_look(uint32_t n)             /* the render's, each block's start
     age = rmi.age;
     const float soft = mirroring() ? OVL_SOFT_MIRROR : OVL_SOFT;
     if (est > soft) {
+#ifdef PLAT_HOST
+        const uint32_t par = ovl_w + ovl_wtest > 0.02f ? 1u : 0u;   /* (the slower core's half) */
+#else
         const uint32_t par = ovl_w > 0.02f ? 1u : 0u;   /* (the slower core's half) */
+#endif
         uint32_t k = 1u + (uint32_t)((est - OVL_SOFT) / OVL_KV);   /* (far over: more at once, 3 at most) */
         ok_n = 0;
-        ovl_trims++;
         k = k > 3u ? 3u : k;
         while (k > 1u && (rmi_trim(par) || rmi_trim(par ^ 1u)))
-            k--;
-        if (!rmi_trim(par) && !rmi_trim(par ^ 1u)) {
+            k--, ovl_trims++;
+        if (rmi_trim(par) || rmi_trim(par ^ 1u))
+            ovl_trims++;
+        else if (par) {                      /* (the organ's wheels only while the first core waits for the second:
+                                              * the organ's is the second's; capped with the first the slower, it was
+                                              * thinned for nothing, a trim a second, the test song 2026-12-18) */
 #if BS2_B3
             const uint32_t w = b3_nact();    /* (under what it sounds now, not under its cap: none sounding, none cut) */
             if (w > OVL_WMIN + OVL_WSTEP && w - OVL_WSTEP < wcap) {
                 wcap = w - OVL_WSTEP;
                 b3_cap(wcap);
+                ovl_trims++;
             }
 #endif
         }
@@ -2129,15 +2168,19 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #if BS2_B3
     organ_block();                           /* (the organ's sound and its Leslie's speed, before its job) */
 #endif
+    rmi_place();                             /* (the piano's voices to the cores: before the guard, whose trims go by it) */
     ovl_look(n);                             /* (the overload's guard: this block's load ahead, the notes all set) */
 #if PROF_TIMING
     const uint32_t t_job = plat_ticks24();
 #endif
+    const uint32_t t_job0 = plat_ticks24();  /* (rmi_place's: the first core's work from here to the wait) */
     if (!(plat_cpu2_on() && plat_cpu2_run(c2_job, n)))   /* the organ's block and the RMI's: the second core's
                                               * while the FX bus, the bass and the drums are made here, else first, here */
         c2_job(n), c2 = 0;
-    PLAT_FAR(rmi_job)(n, 0u);                /* (the RMI's even voices, beside the second core's odd ones: the piano's
-                                              * load halved between the cores; rmi_mix after the wait) */
+    const uint32_t t_r0 = plat_ticks24();
+    PLAT_FAR(rmi_job)(n, 0u);                /* (the RMI's first half, beside the second core's: rmi_place's; rmi_mix
+                                              * after the wait) */
+    const uint32_t r0 = (plat_ticks24() - t_r0) & 0xFFFFFFu;
 #if PROF_TIMING
     const uint32_t t_fx = plat_ticks24();
 #endif
@@ -2297,6 +2340,16 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #endif
     if (c2 && plat_cpu2_wait() != 0)         /* (given up: the job dropped, so here) */
         c2_job(n), c2 = 0;
+    {                                        /* (rmi_place's measures for the next block) */
+        const uint32_t w0 = (t_w0 - t_job0) & 0xFFFFFFu, c1 = c2_ticks & 0xFFFFFFu, r1 = c2 ? rmi_t1 : 0u;
+        uint32_t k, nv = 0;
+        for (k = 0; k < RMI_NV; k++)
+            nv += rmi.v[k].key != RMI_NK;
+        rmi_base0 = w0 > r0 ? w0 - r0 : 0u;
+        rmi_base1 = !c2 ? 0u : c1 > r1 ? c1 - r1 : 1u;
+        if (nv)
+            rmi_vc += ((float)(r0 + r1) / (float)nv - rmi_vc) * 0.25f;
+    }
     rmi_mix(n);                              /* (the RMI's two halves, both done) */
 #if PROF_TIMING
     uint32_t t_back = plat_ticks24();
@@ -13442,6 +13495,11 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
     (void)b, (void)c, (void)d;
     if (!strcmp(cmd, "ovl_test")) {          /* ovl_test PERCENT: added to each block's measured load (0: off) */
         ovl_test = (float)atoi(a) * 0.01f;
+        printf("ok\n");
+        return 1;
+    }
+    if (!strcmp(cmd, "ovl_wtest")) {         /* ovl_wtest PERCENT: added to the first core's wait for the second */
+        ovl_wtest = (float)atoi(a) * 0.01f;
         printf("ok\n");
         return 1;
     }

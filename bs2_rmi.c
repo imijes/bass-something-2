@@ -87,16 +87,24 @@ static float rmi_env(const rmi_key_t *e, uint32_t t)
 /* a key (MIDI note) down at vel (0: up), from MIDI in or the keys (audio interrupt) */
 #define RMI_FAST 0.93f                       /* a voice trimmed by the overload's guard (rmi_trim): its level's step a
                                               * sample, -40 dB in a block, then free */
+/* which voices the second core makes this block (bit i: voice i), the rest the first's: rmi_place's, before the job
+ * (each sounding voice to the core with less of its own work); the even ones the first's, the odd the second's, as
+ * the simulator keeps it */
+static volatile uint32_t rmi_c1 = 0xAAu;
+#define RMI_HALF(h) ((h) ? rmi_c1 : ~rmi_c1 & ((1u << RMI_NV) - 1u))
 static int rmi_trim(uint32_t par)            /* the overload's guard's: the quietest released voice of the half par (0
-                                              * the first core's even ones, 1 the second's odd), its tail faded out fast;
+                                              * the first core's, 1 the second's: RMI_HALF), its tail faded out fast;
                                               * 0: none to trim */
 {
+    const uint32_t m = RMI_HALF(par);
     rmi_voice_t *q = 0;
     float ql = 0.0f;
     uint32_t i;
-    for (i = par; i < RMI_NV; i += 2u) {
+    for (i = 0; i < RMI_NV; i++) {
         rmi_voice_t *v = &rmi.v[i];
         const float l = (v->g[0] + v->g[1] + v->g[2]) * v->rel;
+        if (!(m >> i & 1u))
+            continue;
         if (v->key != RMI_NK && !v->held && !v->fast && v->t >= APP_BLOCK && (!q || l < ql))   /* (a released note's
                                               * tail alone: never one held, by a key or the pedal: whole chords went, the
                                               * user heard) */
@@ -221,16 +229,16 @@ static void rmi_block(void)
 
 /* the instrument's next sample at level 1 (rmi_job's: it touches nothing else of the render's, so it could run on
  * either core: its room send and the FX bus's wake are the render's, from its sample and *woke) */
-static VOICE_IN float rmi_voices(uint32_t i0, float *lu, uint32_t *woke, int acc)   /* the voices i0, i0 + 2, ..:
+static VOICE_IN float rmi_voices(uint32_t m, float *lu, uint32_t *woke, int acc)   /* the voices in m (bit i: voice i):
                                               * their sum (*lu their lute layer's), before the shared filters (rmi_post);
                                               * acc: ACCENTER's thump on (the block's) */
 {
     float s = 0.0f, lute = 0.0f;
     uint32_t i;
-    for (i = i0; i < RMI_NV; i += 2u) {
+    for (i = 0; i < RMI_NV; i++) {
         rmi_voice_t *v = &rmi.v[i];
         float o = 0.0f;
-        if (v->key == RMI_NK)
+        if (!(m >> i & 1u) || v->key == RMI_NK)
             continue;
         *woke = 1;
         if (v->g[0] > 0.0f || v->dg[0] > 0.0f) {   /* the piano: its band's cycle */
@@ -295,13 +303,14 @@ static float rmi_part[2][2][APP_BLOCK] PLAT_POOL;   /* each core's half of the v
 static volatile uint32_t rmi_woke;           /* a voice sounded in it (the FX bus woken for it) */
 static volatile uint32_t rmi_wk[2];
 static PLAT_RAM_CODE __attribute__((flatten)) void rmi_job(uint32_t n, uint32_t h)   /* half h of the voices (0 the
-                                              * even, the first core's; 1 the odd, the second's), a block */
+                                              * first core's, 1 the second's: RMI_HALF), a block */
 {
     uint32_t i, w = 0;
     float *const sb = rmi_part[h][0], *const lb = rmi_part[h][1];
     const int acc = set.rmi_accent && (set.rmi_tabs & (1u << RT_HARPSI | 1u << RT_HARPSI_PP | 1u << RT_LUTE));
+    const uint32_t m = RMI_HALF(h);
     for (i = 0; i < n; i++)
-        sb[i] = rmi_voices(h, &lb[i], &w, acc);
+        sb[i] = rmi_voices(m, &lb[i], &w, acc);
     rmi_wk[h] = w;
 }
 static void rmi_mix(uint32_t n)              /* the two halves together, through the shared filters (both done) */
