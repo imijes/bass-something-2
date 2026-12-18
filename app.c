@@ -4633,6 +4633,11 @@ static void knob_text(uint32_t k, char *t)
         int_text(127u - set.rvol_off, t);
         return;
     }
+    if (ui.page == PG_PATCH && k == EN_SELECT) {   /* (the MASTER's Volume: the bass's own, bvol_off upside down; no
+                                              * PARAMS entry, so knob_param has nothing to show) */
+        int_text(127u - set.bvol_off, t);
+        return;
+    }
     if (ui.page == PG_NAME) {                /* (the cursor's place, its letter) */
         t[0] = 0;
         if (k == EN_K1)
