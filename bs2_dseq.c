@@ -252,7 +252,6 @@ static void dq_start(uint32_t g)
     dq.hush = 0;
     dq.in_song = 0;
     dt_pos = 0.0f;
-    dt_abs = 0;
     dq.idx = dq.click_t = 0;
     for (i = 0; i < NDT; i++)
         dq.skip[i] = -1;
@@ -820,7 +819,6 @@ static void dq_step(void)
         if (dt_pos < (float)p->len)
             break;
         dt_pos -= (float)p->len;             /* the loop's end: on, or what's cued, or stopped there */
-        dt_abs += p->len;
         dq.idx = dq.click_t = 0;
         dq.pass++;
         if (dq.in_song) {                    /* (a song: its next step) */
@@ -844,7 +842,7 @@ static void dq_step(void)
             return;
         }
         if (dt_pos >= (float)p->len)         /* (a shorter one, a tick's worth: from its top) */
-            dt_abs += (uint32_t)(dt_pos + 0.5f), dt_pos = 0.0f;
+            dt_pos = 0.0f;
     }
     dq_next(p);
 }

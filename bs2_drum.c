@@ -827,8 +827,6 @@ static uint32_t dt_cc_code(uint32_t cc)
 /* the sequencer's (bs2_dseq.c), for the bass's clock, which comes first in app.c */
 static volatile uint8_t dt_running;          /* a pattern runs */
 static volatile float dt_pos;                /* where in its loop, ticks */
-static volatile uint32_t dt_abs;             /* the loops' whole ticks gone by before this one's top, since they started
-                                              * (the motion recorder's clock: dt_abs + dt_pos, the drums' own time) */
 static volatile float dt_lock_h;             /* Swing Lock (GLO: DRUM MODS) on and running: a quarter's first 8th in ticks, 0 off */
 static volatile uint8_t dt_cc_last;          /* audio -> main loop: the last of those CCs (0: none since it looked) */
 static void dt_cc(uint32_t cc, uint32_t v)

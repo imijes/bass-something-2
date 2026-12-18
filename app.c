@@ -1097,15 +1097,11 @@ static const uint8_t MO_SE_AT[MO_NSE] = {offsetof(settings_t, se_int), offsetof(
                                               * SATURATION, WOW DEPTH, FLUTTER, SPRING DRIP, SPRING DECAY) */
 typedef struct { uint16_t t; uint8_t tgt, v; } mo_ev_t;
 static mo_ev_t mo_ev[MO_N] PLAT_POOL;
-typedef struct { uint32_t w; float f; } mo_p_t;   /* a place on the motion clock: whole ticks, and a tick's share (0..1;
-                                              * a difference's -1..1): never a float's count, which lost its steps past
-                                              * a few minutes (the loop slid against the drums) */
-static volatile uint32_t mo_w;               /* the clock (the audio's, mo_clock): ticks since it started, whole */
-static volatile float mo_f;                  /* and the share */
+static volatile float mo_pos;                /* ticks since the clock started (the audio's, mo_clock) */
 static volatile uint8_t mo_run;              /* the clock running */
 static struct {
     uint32_t n, len, rec, go, hand_at;       /* moves; the loop's ticks (0: none yet); recording; the first pass begun */
-    mo_p_t org, last;                        /* the loop's top on the clock; where it was the last step */
+    float org, last;                         /* the loop's top, in mo_pos's ticks; where it was the last step */
     uint8_t lv[MO_ROLL], hv[MO_ROLL];        /* each value as last seen; as the hand last set it (SAVE's) */
     uint32_t at[MO_NT];                      /* when the hand last moved each (the roll: while its key is held) */
     uint8_t bar_shown;                       /* the footer's bar */
@@ -1125,30 +1121,9 @@ static struct { uint8_t mfor, lane[MO_NINST], clear, len, speed, smooth; } mom =
 #define MO_NLEN 8u
 static const uint8_t MO_LEN_BARS[MO_NLEN] = {0, 1, 2, 4, 8, 16, 32, 64};
 static const float MO_SPD[3] = {0.5f, 1.0f, 2.0f};
-static mo_p_t mo_now(void)                   /* the clock now (read again if the audio moved it meanwhile) */
+static float mo_t(float pos)                 /* pos (mo_pos's) as the loop's ticks from its top, at its SPEED */
 {
-    mo_p_t p;
-    uint32_t w;
-    do {
-        w = mo_w;
-        p.w = w, p.f = mo_f;
-    } while (w != mo_w);
-    return p;
-}
-static float mo_t(mo_p_t p)                  /* p as the loop's ticks from its top, at its SPEED, within the loop once it
-                                              * has its length (whole ticks first: exact however far on) */
-{
-    static const uint32_t TWICE[3] = {1, 2, 4};   /* (SPEED's, doubled: half ticks exact) */
-    uint32_t w2;
-    float d;
-    if (p.w < mo.org.w || (p.w == mo.org.w && p.f < mo.org.f))
-        return 0.0f;
-    w2 = (p.w - mo.org.w) * TWICE[mom.speed];
-    if (mo.len)
-        w2 %= 2u * mo.len;
-    d = (float)w2 * 0.5f + (p.f - mo.org.f) * MO_SPD[mom.speed];
-    if (mo.len)
-        d = d < 0.0f ? d + (float)mo.len : d >= (float)mo.len ? d - (float)mo.len : d;
+    const float d = (pos - mo.org) * MO_SPD[mom.speed];
     return d > 0.0f ? d : 0.0f;
 }
 static int mo_lane(uint32_t g)               /* move g's lane on (LANES) */
@@ -1172,39 +1147,15 @@ static int mo_lane(uint32_t g)               /* move g's lane on (LANES) */
 #define MO_STEPPED(g) ((g) == MO_RHY || (g) == MO_AOCT || (g) == MO_SE + 3u || (g) == MO_OCAN || ((g) >= MO_MIX + 18u && (g) < MO_MIX + 20u))   /* (no
                                               * glide: choices, the MODE's, CANCEL's, the mutes' and solos') */
 static void mo_pat(uint32_t n);
-static void mo_clock(uint32_t m)             /* eng_run's: the clock's ticks in m samples: MIDI clock's, whole, as they come;
-                                              * the drums' own (dt_abs + dt_pos: the loop set from them, tick for tick,
-                                              * nothing added up); else the arp's tempo */
+static void mo_clock(uint32_t m)             /* eng_run's: the clock's ticks in m samples */
 {
-    static uint8_t src;                      /* (the last step's: 1 MIDI, 2 the drums, 3 the arp) */
-    static uint32_t bw;                      /* (the drums' time where they took over, less the clock's then) */
-    static float bf;
     const int x = ext_clock();
-    const uint32_t run = x ? eng.ext_age < EXT_HOLD : dt_running || eng.src != SRC_NONE,
-                   now = !run ? 0u : x ? 1u : dt_running ? 2u : 3u;
+    const uint32_t run = x ? eng.ext_age < EXT_HOLD : dt_running || eng.src != SRC_NONE;
     if (run && !mo_run)
-        mo_w = 0, mo_f = 0.0f;
+        mo_pos = 0.0f;
     mo_run = (uint8_t)run;
-    if (now == 2u) {
-        uint32_t w = dt_abs;
-        float f = dt_pos;
-        if (src != 2u || w < bw)             /* (the drums took over, or started again: on from where the clock is) */
-            bw = w - mo_w, bf = f - mo_f;
-        w -= bw, f -= bf;
-        while (f >= 1.0f)
-            f -= 1.0f, w++;
-        while (f < 0.0f)
-            f += 1.0f, w--;
-        mo_f = f, mo_w = w;
-    } else if (now == 1u)
-        mo_w += eng.ext_ticks;
-    else if (now == 3u) {
-        float f = mo_f + clock_bpm() * (24.0f / 60.0f / BS2_RATE) * (float)m;
-        while (f >= 1.0f)
-            f -= 1.0f, mo_w++;
-        mo_f = f;
-    }
-    src = (uint8_t)now;
+    if (run)
+        mo_pos += x ? (float)eng.ext_ticks : clock_bpm() * (24.0f / 60.0f / BS2_RATE) * (float)m;
 }
 static volatile uint8_t clk_hold;            /* CLOCK OUT paused: the USB link the computer's (a backup streaming, a
                                               * restore, an update: their SysEx and the clock's bytes between them
@@ -5963,7 +5914,7 @@ static int mo_any(const uint32_t *m)
 static void mo_step(void)                    /* each look at the buttons: the motion loop recorded and played */
 {
     const uint32_t now = plat_ms();
-    const mo_p_t pos = mo_now();
+    const float pos = mo_pos;
     uint32_t i, g, rq = mo.rq_n;
     uint32_t moved[MO_NW] = {0};
     float p, a;
@@ -5982,18 +5933,21 @@ static void mo_step(void)                    /* each look at the buttons: the mo
     }
     if (!mo_run || (!mo.len && !mo.rec))
         return;
-    if (pos.w < mo.last.w || (pos.w == mo.last.w && pos.f < mo.last.f))   /* (the clock started again: the loop from
-                                              * its top) */
-        mo.org = mo.last = (mo_p_t){0, 0.0f};
+    if (pos < mo.last)                       /* (the clock started again: the loop from its top) */
+        mo.org = 0.0f, mo.last = 0.0f;
     if (mo.rec && !mo.len && !mo.go) {       /* the first pass: from this bar's top */
         mo.go = 1;
-        mo.org = (mo_p_t){pos.w / MO_BAR * MO_BAR, 0.0f};
+        mo.org = (float)((uint32_t)pos / MO_BAR * MO_BAR);
         mo.pat0 = dq.cur;
         mo.len = MO_LEN_BARS[mom.len] * MO_BAR;   /* (LENGTH set: so long from the start, its first pass overdubbed) */
     }
     if (!mo.len && mo_t(pos) >= (float)(MO_MAXBARS * MO_BAR))   /* (the longest: closed) */
         mo.len = MO_MAXBARS * MO_BAR;
     a = mo_t(mo.last), p = mo_t(pos);
+    if (mo.len) {
+        a -= (float)((uint32_t)a / mo.len * mo.len);
+        p -= (float)((uint32_t)p / mo.len * mo.len);
+    }
     mo.last = pos;
     if (mo_bar() != mo.bar_shown) {          /* (the footer's bar) */
         mo.bar_shown = (uint8_t)mo_bar();
@@ -6096,7 +6050,7 @@ static void mo_cues(void)                    /* patterns cued: back to the top's
         }
     if (any) {
         mo_put((float)(at < mo.len ? at : mo.len - 1u), MO_PAT, mo.pat0 | 0x80u);
-        if ((uint32_t)mo_t(mo.last) >= at && dq.run && dq.sel_song == DQ_NONE) {   /* (past it this pass:
+        if ((uint32_t)mo_t(mo.last) % mo.len >= at && dq.run && dq.sel_song == DQ_NONE) {   /* (past it this pass:
                                               * now, for this top) */
             ui.dt_pat = mo.pat0;
             dq_cmd(DQC_CUE, mo.pat0, 0);
@@ -6126,15 +6080,8 @@ static void mo_resize(void)                  /* LENGTH turned: a loop cut to it,
 }
 static void mo_respeed(uint32_t was)         /* SPEED turned: the loop where it was, on at the new */
 {
-    const uint8_t now = mom.speed;
-    const mo_p_t pos = mo_now();
-    float q;
-    uint32_t qi;
-    mom.speed = (uint8_t)was;
-    q = mo_t(pos) / MO_SPD[now];             /* (where the loop is, as ticks at the new speed back to its top) */
-    mom.speed = now;
-    qi = (uint32_t)q;
-    mo.org.w = pos.w - qi, mo.org.f = pos.f - (q - (float)qi);
+    const float s0 = MO_SPD[was], s1 = MO_SPD[mom.speed], pos = mo_pos;
+    mo.org = pos - (pos - mo.org) * s0 / s1;
 }
 static void mo_cmd(int clear)                /* REC + OCT-: recording on or off; REC + OCT+: the loop cleared */
 {
@@ -6151,7 +6098,7 @@ static void mo_cmd(int clear)                /* REC + OCT-: recording on or off;
     }
     mo.rec = 0;
     if (!mo.len && mo.go) {                  /* the first pass's end: its bars, rounded up */
-        const float d = mo_t(mo.last);
+        float d = mo_t(mo.last);
         mo.len = ((uint32_t)d + MO_BAR - 1u) / MO_BAR * MO_BAR;
         mo.len = mo.len < MO_BAR ? MO_BAR : mo.len;
     }
@@ -6168,18 +6115,19 @@ static void mo_cmd(int clear)                /* REC + OCT-: recording on or off;
  * a slow blink); a loop playing, a short flash at each bar's top, a double one at the loop's */
 static uint32_t mo_light(void)
 {
-    const uint32_t t = mo_w, b = t % 24u;
+    const uint32_t t = (uint32_t)mo_pos, b = t % 24u;
     uint32_t p;
     if (mo.rec)
         return mo_run ? b >= 4u : plat_ms() / 250u & 1u;
     if (!mo.len || !mo_run)
         return 0;
-    p = (uint32_t)mo_t(mo_now());
+    p = (uint32_t)mo_t(mo_pos) % mo.len;
     return p % MO_BAR < 3u || (p < 9u && p >= 6u);
 }
 static uint32_t mo_bar(void)                 /* the loop's bar playing (or recorded so far), from 1 */
 {
-    return 1u + (uint32_t)mo_t(mo_now()) / MO_BAR;
+    const float d = mo_t(mo_pos);
+    return 1u + (mo.len ? (uint32_t)d % mo.len : (uint32_t)d) / MO_BAR;
 }
 
 /* PROX: the Bluetooth link's signal as a hand on one knob (GLO CONNECT: PRESET picks it, SEL calibrates), a controller's
@@ -13429,10 +13377,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "mo_len"))
         *got = (int32_t)mo.len;
     else if (!strcmp(what, "mo_pos"))
-        *got = (int32_t)mo_w;
-    else if (!strcmp(what, "mo_drift"))      /* the motion clock against the drums' own time, ticks x100 (0: locked;
-                                              * both from the drums' start) */
-        *got = (int32_t)(mo_w - dt_abs) * 100 + (int32_t)((mo_f - dt_pos) * 100.0f);
+        *got = (int32_t)mo_pos;
     else if (!strcmp(what, "cut_now"))
         *got = cut_now;
     else if (!strcmp(what, "ofm"))
