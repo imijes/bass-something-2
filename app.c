@@ -12655,20 +12655,6 @@ void app_frame(void)
         lit_until = 0;
         ui.redraw = 1;
     }
-    {                                        /* PROX PROBE (local, not for commit): each link's signal out, 50 a second,
-                                              * CC 118 (the computer's link) and 119 (the device's) on channel 16: -dBm */
-        extern int plat_ble_rssi(int link);
-        static uint32_t pr_at;
-        uint32_t l;
-        if (plat_ms() - pr_at >= 20u) {
-            pr_at = plat_ms();
-            for (l = 0; l < 2u; l++) {
-                int r = -plat_ble_rssi((int)l);
-                if (r > 0 && r < 128)
-                    plat_midi_send(0x0Bu | 0xBFu << 8 | (118u + l) << 16 | (uint32_t)r << 24, TO_USB);
-            }
-        }
-    }
     if (FM1B_USB_HOST) {                     /* the USB host's news, said (one at a time: the latest) */
         static const char *const UH_WORD[] = {"", "LOOKING", "OFF", "", "NO MIDI", "LOW POWER", "LOST"};
         int m = plat_usb_host_msg();
