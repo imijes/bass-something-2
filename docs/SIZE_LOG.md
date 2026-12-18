@@ -313,3 +313,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-14 | 9d7bfb7+ | Motion recorder locked to the drums' own time (whole ticks + a share, no float count: it slid bars out over minutes) | 528,764 | +320 | 52,800 | 68,824 | +16 | 29,480 | 331,492 |
 | 2026-12-18 | 750e742+ | Revert the motion-sync fix (750e742: ran away on the device after doubled MIDI starts, flooding MIDI out); the leftover PROX probe (CC 118/119 to USB) removed | 528,620 | -144 | 52,944 | 68,792 | -32 | 29,512 | 331,492 |
 | 2026-12-18 | 75da3e4 | Upstream fm1-base merged (felucca-bsp 033f827): flash gate CPU1 bit, BLE MIDI clock, USB host reset, SysEx streaming | 529,012 | +392 | 52,552 | 68,824 | +32 | 29,480 | 331,492 |
+| 2026-12-18 | ef3a36f+ | Boot pack UPKR (fm1-base 70a04ea): .ram_text + .data 34,324 B stored as 17,900 B; device-tested (boot, CPU1, BLE MIDI) | 511,868 | -17,144 | 69,696 | 68,824 | +0 | 29,480 | 331,492 |
