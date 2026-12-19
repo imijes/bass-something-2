@@ -4975,13 +4975,17 @@ static int store_save(uint32_t obj, const void *src, uint32_t len)
         xr_until = (plat_ms() + XR_QUIET_MS) | 1u;
     return r;
 }
-/* The start's misses left out too: the first XR_BOOT_MS after power-on (the settings, the patches and the screen
- * loaded, the second core started), before anything can sound. Every start showed "!1" with nothing played */
-#define XR_BOOT_MS 3000u
+/* The start's misses left out too: until XR_BOOT_MS after the panel's first frame (this one's first call), nothing
+ * played. Every start showed "!1" with nothing played, at 5.4 s on the FM-1: as the 3.2 s splash ends and the panel
+ * opens on the last patch */
+#define XR_BOOT_MS 2000u
 static uint32_t xruns_shown(void)            /* (each frame, by cpu_meter) */
 {
+    static uint32_t ui_at;                   /* (the panel's first frame: plat_ms, 0 before) */
     const uint32_t x = plat_xruns();
-    if (plat_ms() < XR_BOOT_MS && !played()) {
+    if (!ui_at)
+        ui_at = plat_ms() | 1u;
+    if (plat_ms() - ui_at < XR_BOOT_MS && !played()) {
         xr_base = x;
         return 0;
     }

@@ -1,5 +1,6 @@
 # The start's missed deadlines (app.c xruns_shown, XR_BOOT_MS): every start showed "!1" on GLO's CPU0 readout with
-# nothing played. A miss in the first 3 s, nothing sounding, isn't counted; one after is.
+# nothing played, as the splash ended and the panel opened. A miss in the panel's first 2 s, nothing sounding, isn't
+# counted; one after is.
 # tools/build.py bs2 --host, then from the repository's root
 #   bs2/build/host/bass-something-2_host bs2/tests/startmiss.txt bs2/build/host
 wait 500
