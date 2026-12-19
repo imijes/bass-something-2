@@ -1959,8 +1959,12 @@ static volatile uint32_t ovl_mirror_at;      /* the screen mirror last lost a pa
                                               * not the render's length, so no lower than the song's load) */
 #define OVL_MIRROR_MS 10000u                 /* (a viewer seen this recently: the animations slower too, mirroring()) */
 static int mirroring(void) { return ovl_mirror_at && plat_ms() - ovl_mirror_at < OVL_MIRROR_MS; }
-#define ANIM_MS(m) ((m) ? 100u : 33u)       /* the HOMEs' animations' frame (the scope, the piano's bars, the echo's
-                                              * meter): 30 a second, 10 while a viewer watches (the less streamed) */
+#define OVL_MIRROR_BUSY 0.80f                /* (a viewer watching and the render past this: the animations at 2 a second,
+                                              * their streaming's interrupts kept out of the audio's way: the test song
+                                              * mirrored at 85-87 %, dropouts, 2026-12-18) */
+#define ANIM_MS(m) ((m) ? (ovl_p > OVL_MIRROR_BUSY ? 500u : 100u) : 33u)   /* the HOMEs' animations' frame (the scope,
+                                              * the piano's bars, the echo's meter): 30 a second, 10 while a viewer
+                                              * watches (the less streamed), 2 while it watches a busy render */
 #ifdef PLAT_HOST
 static float ovl_test;                       /* (the tests': added to the last block's share, an overload made) */
 static float ovl_wtest;                      /* (and to the first core's wait for the second: the second the slower) */
@@ -3336,6 +3340,9 @@ static const char *const PAGE_NAME[NPAGES] = {"OSCILLATORS", "PULSE WIDTH", "TRI
                                               "ORGAN PERCUSSION", "ORGAN LESLIE", "GLOBAL CC CHANNELS", "ORGAN DRAWBARS", "ECHO TAPE", "ORGAN VIBRATO", "MIX HOME", "ECHO SENDS", "MIX CHANNELS", "MIX MODS", "MIX MASTER"};
 #define RND_PAGE(g) ((g) >= PG_GRND && (g) <= PG_RTRK)   /* the RND pages */
 #define MIX_PAGE(g) ((g) == PG_MHOME || (g) == PG_MCH || (g) == PG_MMOD || (g) == PG_DROOM || (g) == PG_MMAS)   /* MIX HOME and its close-ups (its mode, ui.mix) */
+/* the mixer's buttons: on its pages, and on GLO's with MIX the instrument (as the drums', the echo's, the organ's: FX on a
+ * GLO page opened from MIX went to the bass's FX); the RND pages and GLO DUMP keep their own */
+#define MIX_OWN() (MIX_PAGE(ui.page) || (ui.mix && !RND_PAGE(ui.page) && ui.page != PG_GDUMP))
 #define PATCH_PAGE(g) ((g) == PG_PATCH || (g) == PG_HOME)   /* (PRESET picks the patch: the MASTER, HOME) */
 #define DRUM_PAGE(g) ((g) >= PG_DHOME && (g) < PG_GAUD)        /* Drum Something's pages (HOME held: its mode, ui.drum) */
 #define DCH_PAGE(g) ((g) >= PG_DCH1 && (g) <= PG_DCH6)   /* its Channel pages */
@@ -5614,7 +5621,7 @@ static const char *btn_hint(uint32_t k)      /* button k's, pressed on this page
                : k == B_REC ? "REC tap: Record organ, hold: Erase"
                : k == B_PLAY ? "PLAY tap: This manual's part on/off, hold: Undo" : k == B_SEQ ? "SEQ hold: Clear this manual's part"
                : k == B_SAVE ? "Save: PRESET picks where" : k == B_HOME ? "Organ Home" : 0;
-    if (own && MIX_PAGE(ui.page) && k != B_GLO)   /* (MIX HOME's: mix_button) */
+    if (own && MIX_OWN() && k != B_GLO)      /* (MIX HOME's: mix_button) */
         return k == B_SEL ? "SEL tap: Channels, Mods, Master" : k == B_FX ? (ui.page == PG_DROOM ? "FX tap: Back" : "FX tap: Reverb mods") : k == B_HOME ? "Mix Home" : k == B_SAVE ? "Mix keeps itself"
                : k == B_REC ? "REC + OCT-: motion, OCT+: clear"
                : "Unused here, keys: mute / solo";
@@ -7000,7 +7007,7 @@ static void input(void)
             prox_cal();
         else if (k == B_SEL && ui.page == PG_GAUD)   /* GLO AUDIO's, in any mode: Bluetooth audio */
             bta_button();
-        else if (MIX_PAGE(ui.page) && k != B_HOME && k != B_GLO && k != B_REC && k != B_OCTDN && k != B_OCTUP)
+        else if (MIX_OWN() && k != B_HOME && k != B_GLO && k != B_REC && k != B_OCTDN && k != B_OCTUP)
             mix_button(k);                   /* (REC: its hold, the motion recorder's REC + OCT-/+) */
         else if (ui.drum && k != B_HOME && k != B_REC && k != B_GLO
             && !(RND_PAGE(ui.page) && (k == B_SEL || k == B_FX || k == B_SAVE)))   /* (the RND pages keep their own) */
@@ -12442,7 +12449,8 @@ static uint32_t live(void)
     case PG_MMAS: {                          /* (the meter's needle, a step of its sweep, 20 times a second at most; the
                                               * FM-1's volume: each frame a whole page drawn is time the buttons wait) */
         static uint32_t at, was;
-        if (plat_ms() - at >= (mirroring() ? 150u : 50u)) {   /* (a viewer watching: a third as often) */
+        if (plat_ms() - at >= (mirroring() ? (ovl_p > OVL_MIRROR_BUSY ? 500u : 150u) : 50u)) {   /* (a viewer watching:
+                                              * a third as often; a busy render too: 2 a second) */
             const uint32_t dt = plat_ms() - at;
             at = plat_ms();
             mx_meter_step(dt);

@@ -1,0 +1,31 @@
+# MIX's buttons on a GLO page (app.c MIX_OWN): FX from MIX HOME opens MIX REVERB; GLO; FX again opens MIX REVERB, not
+# the bass's FX (it did, 2026-12-18); FX once more, back to MIX HOME.
+# tools/build.py bs2 --host, then from the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/mixglo.txt bs2/build/host
+bank_init
+reboot
+wait 600
+listen
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect modesw 0
+wait 1100
+expect page 59
+tap FX
+wait 300
+expect page 48
+tap GLO
+wait 300
+expect page 17
+tap FX
+wait 300
+expect page 48
+tap FX
+wait 300
+expect page 59
