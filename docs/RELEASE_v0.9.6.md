@@ -41,6 +41,7 @@ The full guide is `docs/MANUAL.md`.
 - **Backups with SEND CLK on:** the MIDI clock now pauses while a backup, a restore or an update runs. Backups used to
   fail with SEND CLK on.
 - **The panels** of every HOME redrawn from measurements of their photos.
+- **The startup screen** names the Hammond B-3 too, among the instruments' "Inspired by" lines.
 - **The manual's pictures** and the site's animations retaken from this release, and the web emulator built from it.
 - **MIX's buttons on GLO's pages:** FX on a GLO page opened from MIX opened the bass's FX; it opens MIX REVERB.
 - **The bass's Volume** (MASTER, SELECT) shows its value while it turns, as the other instruments' volumes do.
@@ -51,4 +52,4 @@ The full guide is `docs/MANUAL.md`.
   clock, a fix for flash writes while the second core runs, and the classic install on Linux and ChromeOS (it used to
   stop after a few sectors).
 
-The firmware is 512,732 B, with about 69 KB of flash and 29 KB of RAM free.
+The firmware is 512,768 B, with about 69 KB of flash and 29 KB of RAM free.

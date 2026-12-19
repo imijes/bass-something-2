@@ -12502,7 +12502,7 @@ static void app_sys_text(int32_t x, int32_t y, int face, const char *s, uint16_t
  * block scrolls up a line at a time (splash_text), each come in where the first began: the instruments' and the
  * units' inspirations */
 static const char *const SPLASH_LINES[] = {SPLASH_SUB, "Inspired by the Drumtraks 400", "Inspired by the RMI Electra-Piano 368X",
-                                           "Inspired by the Space Echo RE-201", "Inspired by the Acoustic 850"};
+                                           "Inspired by the Hammond B-3", "Inspired by the Space Echo RE-201", "Inspired by the Acoustic 850"};
 #define N_SPLASH_LINES (sizeof SPLASH_LINES / sizeof SPLASH_LINES[0])
 /* the splash's ground: pure black, not the panel's matte black. The LCD keeps a faint shadow of the keys after long
  * hours of them (image retention), and a dark grey shows it; black hides it */
@@ -12584,10 +12584,12 @@ static void rsplash_draw(void)
  * WAVE steps (sine, triangle, saw, then a square whose width sweeps). Always SPLASH_SCOPE_MS, on the FM-1 and in the
  * emulator alike: the morph run in however long the splash had been up (as little as 0.4 s) blurred the waves */
 #define SPLASH_HOLD_MS 700u                   /* the name and the first line, still, as the platform's splash */
-#define SPLASH_STEP_MS 600u                   /* a line's scroll (SPLASH_MOVE_MS of it moving) and its hold */
+#define SPLASH_STEP_MS 480u                   /* a line's scroll (SPLASH_MOVE_MS of it moving) and its hold (six lines
+                                              * in the 3.8 s five took at 600) */
 #define SPLASH_MOVE_MS 320u
 #define SPLASH_SCOPE_MS (SPLASH_HOLD_MS + (N_SPLASH_LINES - 1u) * SPLASH_STEP_MS + 700u)   /* the last line, held */
-#define SPLASH_PITCH ((int32_t)FONT_XS.h + 6)   /* a line's height, its gap under */
+#define SPLASH_PITCH ((int32_t)FONT_XS.h + 3)   /* a line's height, its gap under (six lines up: the name still on the
+                                              * screen) */
 /* the splash's text at ms in: the name at 92 and its lines under, the block up by a line's pitch each SPLASH_STEP_MS
  * (eased), a line shown once it has come up to where the first began; each line's strip redrawn only as it moves */
 static void splash_text(uint32_t ms)

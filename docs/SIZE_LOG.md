@@ -320,3 +320,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-18 | d9f5d65 | CPU0 readout leaves out the start's misses (first 3 s, nothing played) | 512,476 | +36 | 69,088 | 68,840 | +0 | 29,464 | 313,956 |
 | 2026-12-18 | cf69220 | Start's misses counted from the panel's first frame (2 s) | 512,688 | +212 | 68,876 | 68,840 | +0 | 29,464 | 313,956 |
 | 2026-12-18 | 0de20a6+ | MIX's buttons on GLO's pages; mirrored busy render: animations at 2/s | 512,732 | +44 | 68,832 | 68,840 | +0 | 29,464 | 313,956 |
+| 2026-12-18 | bf0da44+ | Startup screen: the Hammond B-3 line | 512,768 | +36 | 68,796 | 68,840 | +0 | 29,464 | 313,956 |
