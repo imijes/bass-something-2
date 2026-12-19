@@ -41,6 +41,7 @@ The full guide is `docs/MANUAL.md`.
 - **Backups with SEND CLK on:** the MIDI clock now pauses while a backup, a restore or an update runs. Backups used to
   fail with SEND CLK on.
 - **The panels** of every HOME redrawn from measurements of their photos.
+- **The manual's pictures** and the site's animations retaken from this release, and the web emulator built from it.
 - **MIX's buttons on GLO's pages:** FX on a GLO page opened from MIX opened the bass's FX; it opens MIX REVERB.
 - **The bass's Volume** (MASTER, SELECT) shows its value while it turns, as the other instruments' volumes do.
 - **A smaller firmware:** the code and data that run from RAM are stored packed and unpacked at each start (UPKR),
