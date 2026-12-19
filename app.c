@@ -4975,9 +4975,16 @@ static int store_save(uint32_t obj, const void *src, uint32_t len)
         xr_until = (plat_ms() + XR_QUIET_MS) | 1u;
     return r;
 }
+/* The start's misses left out too: the first XR_BOOT_MS after power-on (the settings, the patches and the screen
+ * loaded, the second core started), before anything can sound. Every start showed "!1" with nothing played */
+#define XR_BOOT_MS 3000u
 static uint32_t xruns_shown(void)            /* (each frame, by cpu_meter) */
 {
     const uint32_t x = plat_xruns();
+    if (plat_ms() < XR_BOOT_MS && !played()) {
+        xr_base = x;
+        return 0;
+    }
     if (xr_until) {
         if ((int32_t)(plat_ms() - xr_until) < 0) {
             xr_base += x - xr_mark;
