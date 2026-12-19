@@ -31,7 +31,8 @@ The full guide is `docs/MANUAL.md`.
     reverb's memory is halved too.
   - **The guard looks ahead.** When it has to trim, it fades the piano's released notes (never a held one), and thins
     the organ's quietest tonewheels only when the organ's core is the one behind (it used to thin them for nothing).
-    GLO's CPU1 readout counts the trims actually made.
+    GLO's CPU1 readout counts the trims actually made, and the CPU0 readout no longer shows a miss ("!1") at every
+    start: the panel's first moment, silent, is left out.
   - **CPU BOOST** on GLOBAL AUDIO runs the FM-1 at 396 MHz (from the next start) for the busiest songs.
 - **Bluetooth audio out removed:** its delay was too long to play along to. Bluetooth MIDI and PROX stay. It freed
   33 KB of flash and 21 KB of RAM for the mixer.
@@ -46,4 +47,4 @@ The full guide is `docs/MANUAL.md`.
   clock, a fix for flash writes while the second core runs, and the classic install on Linux and ChromeOS (it used to
   stop after a few sectors).
 
-The firmware is 512,440 B, with about 69 KB of flash and 29 KB of RAM free.
+The firmware is 512,688 B, with about 69 KB of flash and 29 KB of RAM free.
