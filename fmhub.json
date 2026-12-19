@@ -1,5 +1,5 @@
 {
-  "what": "A Bass Station II style mono synth with arp and sequencer, plus a Drumtraks-inspired drum machine, an RMI Electra-piano style electric piano, a Hammond B-3 style tonewheel organ with its Leslie, and an RE-201 style tape echo and spring reverb. Motion recorder, 128 patches and SysEx dumps.",
+  "what": "Five instruments modelled on classic gear: a Bass Station II style synth with arp and sequencer, Drumtraks-style drums (99 patterns, 99 songs), an RMI Electra-piano, a B-3 organ with Leslie, and an RE-201 echo, mixed on an Acoustic 850 style desk. Motion recording, RND Synth companion.",
   "author": "John Brown",
   "kinds": [
     "synth",
@@ -7,7 +7,7 @@
   ],
   "play": "https://imijes.github.io/bass-something-2/emu/",
   "cheat": "https://imijes.github.io/bass-something-2/manual/",
-  "image": "docs/img/screen-home.png",
+  "image": "docs/img/hub-card.png",
   "color": "#3aadec",
   "sounds": "own"
 }
