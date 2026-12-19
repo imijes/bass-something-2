@@ -317,3 +317,4 @@ What each change costs on the FM-1, from the device build (`tools/build.py bs2`)
 | 2026-12-18 | fa87320 | MASTER's Volume (the bass's): its value in the popover, as the other instruments' volumes | 511,928 | +60 | 69,636 | 68,824 | +0 | 29,480 | 331,492 |
 | 2026-12-18 | e401161 | Piano voices placed per block on the lighter core; guard caps the organ only while core 0 waits | 512,468 | +540 | 69,096 | 68,840 | +16 | 29,464 | 331,492 |
 | 2026-12-18 | f4161ec | FX savings: room at half rate (buffer halved), tape heads linear | 512,440 | -28 | 69,124 | 68,840 | +0 | 29,464 | 313,956 |
+| 2026-12-18 | d9f5d65 | CPU0 readout leaves out the start's misses (first 3 s, nothing played) | 512,476 | +36 | 69,088 | 68,840 | +0 | 29,464 | 313,956 |
