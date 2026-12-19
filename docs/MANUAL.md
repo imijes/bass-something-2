@@ -63,7 +63,7 @@ wave morphs from sine to triangle to saw to a sweeping pulse. The firmware's ver
 right corner. v0.8 brought Piano Something 368X, Space Something 201, the motion recorder and PROX (`docs/RELEASE_v0.8.md`);
 v0.8.1 brought Bluetooth headphones and speakers (`docs/RELEASE_v0.8.1.md`); v0.8.2 lets the drums and the piano part stop
 apart (`docs/RELEASE_v0.8.2.md`); v0.9 brings Organ Something B3 (`docs/RELEASE_v0.9.md`); v0.9.1 fixes the screen reader's words (`docs/RELEASE_v0.9.1.md`); v0.9.2 adds velocity OFF (`docs/RELEASE_v0.9.2.md`); v0.9.3 fixes restoring and installing (`docs/RELEASE_v0.9.3.md`); v0.9.4 restoring with the organ's ROTOR NOISE on (`docs/RELEASE_v0.9.4.md`); v0.9.5 the bass's part of the drum patterns, CLOCK OUT on time and saves that keep the sound (`docs/RELEASE_v0.9.5.md`); v0.9.6 Mix Something 850 and screen mirroring (`docs/RELEASE_v0.9.6.md`).
-It uses 527,596 B of the FM-1's flash, with about 54 KB free. Then the panel opens on the patch you last saved. The emulator shows the same splash when you
+It uses 512,440 B of the FM-1's flash, with about 69 KB free. Then the panel opens on the patch you last saved. The emulator shows the same splash when you
 switch it on.
 
 ---
@@ -878,9 +878,10 @@ percussion, 22 its THIRD, 23 SOFT, 24 FAST, 30 the vibrato, 25 its knob, 26 the 
 27 the brake, 11 the swell pedal. For an on or off, 64 and up is on.
 
 If the FM-1 runs short of time, for example the bass, the piano, the organ and the drums all playing big chords at
-once, it fades out the piano's quietest released notes first (never a note held by a key or the pedal), then thins
-the organ's quietest tonewheels (never under 36), rather than crackle. It says nothing; GLO's CPU1 readout counts what
-it trimmed (see Global settings).
+once, it fades out the piano's quietest released notes first (never a note held by a key or the pedal), then, when
+the organ's core is the one behind, thins the organ's quietest tonewheels (never under 36), rather than crackle. The
+piano's voices are also made on whichever of the FM-1's two cores has more room, block by block. It says nothing;
+GLO's CPU1 readout counts what it trimmed (see Global settings).
 
 ### Space Something 201
 

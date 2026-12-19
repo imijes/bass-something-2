@@ -22,16 +22,28 @@ The full guide is `docs/MANUAL.md`.
   While a viewer watches, the USB audio's instrument channels rest and the animations slow, for the sound's sake.
 - **Space Something 201:** ECHO SENDS (SEL after ECHO MODS) sets each send PRE or POST its instrument's volume; ECHO
   TAPE has the echo's PAN; the motion recorder records ECHO VOICE's seven knobs.
-- **Less overload:** the piano's voices are shared between the FM-1's two cores, and the guard looks ahead. When it
-  has to trim, it fades the piano's released notes (never a held one) and thins the organ's quietest tonewheels,
-  silently; GLO's CPU1 readout counts the trims. **CPU BOOST** on GLOBAL AUDIO runs the FM-1 at 396 MHz (from the next
-  start) for busy songs.
+- **Less overload, no dropouts in a busy song:** with the drums, the bass, the piano, the organ and the echo all
+  playing, the first core's load fell from 81-83 % (with dropouts) to 75-77 %.
+  - **The piano's voices go where there's room:** each block, every sounding voice is made on whichever core has less
+    to do. They used to be halved between the cores, so a busy bass and piano together overloaded the first core.
+  - **The reverb and the echo cost less, sound the same:** the reverb runs at half the rate (its walls roll off far
+    under it) and the echo's tape heads read more simply. Both were compared by ear with no difference heard. The
+    reverb's memory is halved too.
+  - **The guard looks ahead.** When it has to trim, it fades the piano's released notes (never a held one), and thins
+    the organ's quietest tonewheels only when the organ's core is the one behind (it used to thin them for nothing).
+    GLO's CPU1 readout counts the trims actually made.
+  - **CPU BOOST** on GLOBAL AUDIO runs the FM-1 at 396 MHz (from the next start) for the busiest songs.
 - **Bluetooth audio out removed:** its delay was too long to play along to. Bluetooth MIDI and PROX stay. It freed
   33 KB of flash and 21 KB of RAM for the mixer.
 - **Backups with SEND CLK on:** the MIDI clock now pauses while a backup, a restore or an update runs. Backups used to
   fail with SEND CLK on.
 - **The panels** of every HOME redrawn from measurements of their photos.
+- **The bass's Volume** (MASTER, SELECT) shows its value while it turns, as the other instruments' volumes do.
+- **A smaller firmware:** the code and data that run from RAM are stored packed and unpacked at each start (UPKR),
+  freeing 17 KB of flash.
 - **The latest fm1-base and felucca-bsp:** among their changes, flash writes in short slices, a boot guard, a TRS
-  MIDI fix and USB host through a hub.
+  MIDI fix, USB host through a hub and with devices that need a second reset (an OXI ONE), a steadier Bluetooth MIDI
+  clock, a fix for flash writes while the second core runs, and the classic install on Linux and ChromeOS (it used to
+  stop after a few sectors).
 
-The firmware is 527,596 B, with about 54 KB of flash and 29 KB of RAM free.
+The firmware is 512,440 B, with about 69 KB of flash and 29 KB of RAM free.
