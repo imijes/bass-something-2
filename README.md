@@ -9,8 +9,8 @@ B-3 with its Leslie speaker.
 
 It's also a companion for Cyma Forma's RND Synth (firmware 1.4): 32 seed slots with their locks, and a mixer for its
 four tracks. The manual (`docs/MANUAL.md`) describes everything
-it does. To see what's new, read `docs/RELEASE_v0.9.5.md` (earlier: `docs/RELEASE_v0.9.5.md`, `docs/RELEASE_v0.9.3.md`, `docs/RELEASE_v0.9.2.md`, `docs/RELEASE_v0.9.1.md`, `docs/RELEASE_v0.9.md`, `docs/RELEASE_v0.8.2.md`, `docs/RELEASE_v0.8.1.md`, `docs/RELEASE_v0.8.md`, `docs/RELEASE_v0.7.md` to `v0.7.2`). The v0.9.5 firmware is 532,292 B, with about 48 KB of
-flash and 17 KB of RAM free (`docs/SIZE_LOG.md`).
+it does. To see what's new, read `docs/RELEASE_v0.9.6.md` (earlier: `docs/RELEASE_v0.9.5.md`, `docs/RELEASE_v0.9.4.md`, `docs/RELEASE_v0.9.3.md`, `docs/RELEASE_v0.9.2.md`, `docs/RELEASE_v0.9.1.md`, `docs/RELEASE_v0.9.md`, `docs/RELEASE_v0.8.2.md`, `docs/RELEASE_v0.8.1.md`, `docs/RELEASE_v0.8.md`, `docs/RELEASE_v0.7.md` to `v0.7.2`). The v0.9.6 firmware is 512,768 B, with about 69 KB of
+flash and 29 KB of RAM free (`docs/SIZE_LOG.md`).
 
 | File | What |
 | --- | --- |
@@ -33,7 +33,7 @@ flash and 17 KB of RAM free (`docs/SIZE_LOG.md`).
 ## Build, test, install
 
 Bass Something 2 builds in an [fm1-base](https://github.com/charlesvestal/fm1-base) checkout (bs2/ at its root) at
-0a31f39, with its felucca-bsp at 7a9d4da, plus the changes in `platform/fm1-base.patch` that aren't upstream yet:
+0dfcbf5, with its felucca-bsp at 033f827, plus the changes in `platform/fm1-base.patch` that aren't upstream yet:
 - the speaker told about the headphone jack (`APP_SPEAKER`);
 - the host's xrun count, for tests;
 - on the own Bluetooth stack (fm1.toml `ble_stack = "own"`, `bt_audio = true`), a Bluetooth link's signal strength
@@ -48,18 +48,19 @@ Then, from the repository root:
 
     tools/build.py bs2 --host                   # the host simulator, then:
     bs2/build/host/bass-something-2_host bs2/tests/basic.txt bs2/build/host
-    tools/build.py bs2                          # bs2/build/bass-something-2.fwsc (JieLi toolchain, AC79 SDK)
+    tools/build.py bs2                          # bs2/build/bass-something-2.fwsc (JieLi toolchain, AC79 SDK,
+                                                # upkr on PATH: cargo install upkr; fm1.toml boot_pack)
     tools/build.py bs2 --web                    # the browser emulator: bs2/build/emu/
     python3 tools/fm1_install.py bs2/build/bass-something-2.fwsc
 
 The site (bs2/build/site), from a release:
 
-    tools/build.py bs2 --release 0.9.5 && tools/build.py bs2 --web --release 0.9.5
-    tools/build.py bs2 --rfm1 --release 0.9.5             # RemoteFM1 (iOS): bs2/build/bass-something-2-0.9.rfm1,
+    tools/build.py bs2 --release 0.9.6 && tools/build.py bs2 --web --release 0.9.6
+    tools/build.py bs2 --rfm1 --release 0.9.6             # RemoteFM1 (iOS): bs2/build/bass-something-2-0.9.6.rfm1,
                                                           # a release asset; build it from a pushed commit (its source_url)
-    python3 bs2/site/make_site.py bs2/build/bass-something-2-0.9.5.fwsc 0.9.5
+    python3 bs2/site/make_site.py bs2/build/bass-something-2-0.9.6.fwsc 0.9.6
     (cd bs2/build/site && python3 -m http.server 8765)    # http://localhost:8765
-    python3 bs2/site/publish_pages.py 0.9.5               # https://imijes.github.io/bass-something-2/
+    python3 bs2/site/publish_pages.py 0.9.6               # https://imijes.github.io/bass-something-2/
 
 Bass Something 2 is by John Brown ([@imijes](https://github.com/imijes)). Credits for everyone whose work it builds on: `docs/MANUAL.md`, section 17.
 

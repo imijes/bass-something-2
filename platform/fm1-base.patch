@@ -57,18 +57,18 @@ index b51d3cd..d20d51c 100644
              hwd.first_rx = 1;
              BLE_DG(ble_dg.first_rx_us = (fm1_ticks() - hwd.conn_t0) / FM1_TICKS_PER_US);
 diff --git a/bt/br/bt_page.c b/bt/br/bt_page.c
-index 9ac0298..0b1b280 100644
+index 96a094b..4ffec35 100644
 --- a/bt/br/bt_page.c
 +++ b/bt/br/bt_page.c
-@@ -70,6 +70,7 @@ static struct {
+@@ -73,6 +73,7 @@ static struct {
      uint8_t afh_map[10], afh_on;                   /* the hop set (79 bits, all at a new link), AFH wanted (a switch
                                                      * under way: bt_ltx.c blt.afh_state) */
  } bp;
 +static volatile uint32_t bp_rssi;                  /* the RSSI readback (BR §10.3) at the link's last good packet, 0: none */
- #define BP_CH_SEC 30u                              /* the channel assessment's window, s (~2 answers a channel a second) */
- /* the audio packets (bt_acl.c ba_media_send, from the audio interrupt): whole L2CAP frames, each one DH5 (or DH3 / DH1
-  * when shorter), never cut; IRQ 40 sends them after the LMP and L2CAP signalling (bt_ltx.c blt_fill) */
-@@ -256,6 +257,7 @@ static void bp_conn_enter(void)                    /* BR §8.3 sub-state 2 -> th
+ /* FM1B_BT_STATS=1 (a build to find a dropout with: tools/bt_stats.py, the remote's bta 11 and 12): each stage's worst
+  * time since the last read, ms, and its totals */
+ #ifndef FM1B_BT_STATS
+@@ -335,6 +336,7 @@ static void bp_conn_enter(void)                    /* BR §8.3 sub-state 2 -> th
          f->linkcntl[i] |= 1u << 14;
      }
      bti.mode = BTI_M_CONN;
@@ -76,7 +76,7 @@ index 9ac0298..0b1b280 100644
  #if FELUCCA_BT_AUDIO
      for (i = 0; i < 2u; i++)
          f->linkcntl[i] &= (uint16_t)~(1u << 7 | 1u << 15);   /* (a new link: no encryption until it is started) */
-@@ -379,6 +381,7 @@ static void bp_conn_rx(void)                       /* a packet in the connection
+@@ -459,6 +461,7 @@ static void bp_conn_rx(void)                       /* a packet in the connection
              bp.good++;
              bp_good_note(f);
              bp.last_good_ms = fm1_ms;
@@ -85,10 +85,10 @@ index 9ac0298..0b1b280 100644
                  uint32_t b = f->rxbit & 0x3FFu;
                  bp.rb_sum += b;
 diff --git a/device/bt_own.c b/device/bt_own.c
-index 5ea4f42..aab1234 100644
+index c95bbbb..8ced5f2 100644
 --- a/device/bt_own.c
 +++ b/device/bt_own.c
-@@ -421,7 +421,19 @@ static void ble_poll(void)
+@@ -435,7 +435,19 @@ static void ble_poll(void)
  int plat_ble_state(void) { return ble_off ? BLE_OFF : ble_state; }
  int plat_ble_radio(void) { return ble_state; }   /* (switched off or not: the radio stays up, WiFi's start reads it) */
  int plat_ble_connected(void) { return !ble_off && ble_state == BLE_READY && ble_midi_peripheral_connected(); }
@@ -110,10 +110,10 @@ index 5ea4f42..aab1234 100644
  void plat_ble_link_info(uint32_t v[7])            /* the computer's link as agreed (0 each: none) */
  {
 diff --git a/device/bt_own_audio.c b/device/bt_own_audio.c
-index be3f0e2..9d73b1c 100644
+index 8870613..4a413c9 100644
 --- a/device/bt_own_audio.c
 +++ b/device/bt_own_audio.c
-@@ -296,6 +296,16 @@ void plat_bta_forget(int i)
+@@ -298,6 +298,16 @@ void plat_bta_forget(int i)
      bta.key_new = 1;
  }
  void plat_bta_hangup(void) { bta_hangup(); }
@@ -131,10 +131,10 @@ index be3f0e2..9d73b1c 100644
  void plat_bta_output(int to_device) { bta_output(to_device != 0); }   /* (streaming only: bt_audio.c) */
  int plat_bta_out_device(void) { return bta_out_bt(); }
 diff --git a/device/main_fm1.c b/device/main_fm1.c
-index 9fdb76f..102e62c 100644
+index 6960f81..fbdb3a0 100644
 --- a/device/main_fm1.c
 +++ b/device/main_fm1.c
-@@ -127,6 +127,9 @@ static void render_block(int32_t *o)                /* ALNK0: one half, measured
+@@ -134,6 +134,9 @@ static void render_block(int32_t *o)                /* ALNK0: one half, measured
                  for (i = 0; i < 2u * REND_FRAMES; i++)
                      o[2u * k + i] = 0;
              }
@@ -145,7 +145,7 @@ index 9fdb76f..102e62c 100644
          }
      }
 diff --git a/host/plat_host.c b/host/plat_host.c
-index 3753220..0c2d680 100644
+index 44918d3..7921313 100644
 --- a/host/plat_host.c
 +++ b/host/plat_host.c
 @@ -23,6 +23,7 @@
@@ -164,7 +164,7 @@ index 3753220..0c2d680 100644
   *   peakreset                    restart the output peak (expect peak_db_min / peak_db_max)
   *   shot FILE.png                save the screen
   *   leds                         print the lit buttons and keys (keys: # bright, + dim)
-@@ -954,6 +956,7 @@ int plat_bta_job_pending(void) { return host_env_n("FM1B_HOST_BTA_JOBS", &host_b
+@@ -1037,6 +1039,7 @@ int plat_bta_job_pending(void) { return host_env_n("FM1B_HOST_BTA_JOBS", &host_b
  void plat_bta_job(void) { host_bta_jobs++; }
  void plat_bta_job_keep(int on) { (void)on; }   /* (the device's own output muted then) */
  uint32_t plat_bta_job_inline(void) { return 0; }
@@ -172,7 +172,7 @@ index 3753220..0c2d680 100644
  void plat_bta_output(int to_device)
  {
      if (bth_st == PLAT_BTA_STREAMING)
-@@ -1754,7 +1757,8 @@ static void ds_fill(ds_rec_t *r)                    /* what the simulator has of
+@@ -1843,7 +1846,8 @@ static void ds_fill(ds_rec_t *r)                    /* what the simulator has of
      app_stats(r->app);
  #endif
  }
@@ -182,7 +182,7 @@ index 3753220..0c2d680 100644
  void plat_code_window(const void *end) { (void)end; }
  /* disk mode: no computer in the simulator; the app's screen and flush still run */
  static const plat_disk_t *host_disk;
-@@ -2553,6 +2557,10 @@ static void sim_ms_begin(uint32_t ms)
+@@ -3075,6 +3079,10 @@ static void sim_ms_begin(uint32_t ms)
  #endif
  }
  
@@ -193,7 +193,7 @@ index 3753220..0c2d680 100644
  static void sim_render(int32_t *blk)            /* one APP_BLOCK-frame block, as the device renders it */
  {
      double t0 = now_ns(), dt;
-@@ -2620,6 +2628,9 @@ static void sim_render(int32_t *blk)            /* one APP_BLOCK-frame block, as
+@@ -3142,6 +3150,9 @@ static void sim_render(int32_t *blk)            /* one APP_BLOCK-frame block, as
          }
          last = g;
      }
@@ -203,8 +203,8 @@ index 3753220..0c2d680 100644
      dt = now_ns() - t0;
      render_ns_total += dt;
      render_budget_ns_total += APP_BLOCK * 1e9 / 44100.0;
-@@ -3295,7 +3306,10 @@ int main(int argc, char **argv)
-                 snprintf(host_sd_path, sizeof host_sd_path, "%s", a);
+@@ -3861,7 +3872,10 @@ int main(int argc, char **argv)
+             run_ms(1);
  #endif
          } else if (!strcmp(cmd, "jack")) {          /* jack in | jack out: the headphone jack (plat_headphones) */
 -            host_hp = !strcmp(a, "in");
@@ -215,7 +215,7 @@ index 3753220..0c2d680 100644
              run_ms(2);
          } else if (!strcmp(cmd, "master")) {
              master = (uint32_t)atoi(a);
-@@ -3382,6 +3396,8 @@ int main(int argc, char **argv)
+@@ -3948,6 +3962,8 @@ int main(int argc, char **argv)
                  wav_end(uwav, uwav_frames, FM1B_UAC_CH);
              uwav = 0;
          }
@@ -225,10 +225,10 @@ index 3753220..0c2d680 100644
              peak_out = 0.0f;
          else if (!strcmp(cmd, "shot")) {
 diff --git a/include/plat.h b/include/plat.h
-index fcca4ff..a04bbd5 100644
+index 84b20a7..f51af06 100644
 --- a/include/plat.h
 +++ b/include/plat.h
-@@ -307,6 +307,7 @@ int plat_bta_reconnect(int i);         /* connect remembered device i -> 0 pagin
+@@ -321,6 +321,7 @@ int plat_bta_reconnect(int i);         /* connect remembered device i -> 0 pagin
  void plat_bta_forget(int i);
  void plat_bta_hangup(void);
  int plat_bta_state(void);              /* PLAT_BTA_* */
@@ -236,7 +236,7 @@ index fcca4ff..a04bbd5 100644
  /* while it streams, where the sound goes: 1 the device, 0 the FM-1's own output (the stream suspended, the link
   * kept: back to the device at once, without a new connection) */
  void plat_bta_output(int to_device);
-@@ -1083,6 +1084,9 @@ int app_stats_quiet(void);
+@@ -1161,6 +1162,9 @@ int app_stats_quiet(void);
   *                   cpu_clock = 396 does it at build time). Not after a start that failed (bootguard: a crash or a hang
   *                   in the first 30 s), nor in safe mode: those start at 360. plat_cpu_396 says what the start did
   *   APP_DIM_LEVELS  (no function) plat_dim_ns is built (the dim lights at any of many brightnesses)
