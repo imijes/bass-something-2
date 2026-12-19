@@ -109,23 +109,15 @@ static void se_init(void)
 
 /* a playback head d samples behind the record head: a 4-point Hermite between the tape's samples */
 FX_HOT __attribute__((noinline)) static float se_head(float d)   /* (one copy for the three heads) */
-{
+{                                            /* (straight between two samples: a cubic A/B'd unheard, 2026-12-18) */
     float p = (float)se.w - d, f;
-    int32_t i;
-    uint32_t a, b, c, e;
+    uint32_t b, c;
     if (p < 0.0f)
         p += (float)SE_LEN;
-    i = (int32_t)p;
-    f = p - (float)i;
-    b = (uint32_t)i;
-    a = b ? b - 1u : SE_LEN - 1u;
+    b = (uint32_t)(int32_t)p;
+    f = p - (float)b;
     c = b + 1u >= SE_LEN ? b + 1u - SE_LEN : b + 1u;
-    e = c + 1u >= SE_LEN ? c + 1u - SE_LEN : c + 1u;
-    {
-        const float y0 = se_tape[a], y1 = se_tape[b], y2 = se_tape[c], y3 = se_tape[e];
-        const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
-        return ((c3 * f + c2) * f + c1) * f + y1;
-    }
+    return (float)se_tape[b] + f * (float)(se_tape[c] - se_tape[b]);
 }
 
 /* the voicing to taste (ECHO VOICE, app.c's se_apply): the constants above scaled, 1 as modelled */

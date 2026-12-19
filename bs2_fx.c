@@ -41,7 +41,8 @@ FM_AI float fm_tanhf(float x);
  * the bus's own core (fx_job), never under the reader's feet */
 #define FX_NRL 4u                            /* the delay lines */
 #define FX_NAP 4u                            /* the allpasses smearing the hit (four: two left a tin can's ring) */
-#define FX_BUF 6587u
+#define FX_BUF 3302u                         /* (at half the rate: each ring (FX_RL + 1) / 2, odd; the longest type's sum) */
+#define FX_HL(l) (((l) + 1u) / 2u | 1u)      /* a ring's length at the room's half rate */
 static const uint16_t FX_RL[NRV][FX_NRL + FX_NAP] = {   /* lines, allpasses; each type's within FX_BUF */
     {1031, 1327, 1523, 1801, 142, 107, 379, 277},   /* ROOM (as it was) */
     {1117, 1301, 1559, 1747, 211, 157, 293, 199},   /* PLATE */
@@ -60,11 +61,13 @@ static struct {
     float size_at, rt_at;
     uint32_t idle;                           /* the bus asleep after this long unwoken (its tails out): twice its time */
     float mph;                               /* the sweep's phase (0..1) */
+    uint32_t odd;                            /* (the room at half the rate: a pair's first sample kept, the output held) */
+    float x0, y0;
     float gate, gs;                          /* the gate: its gain, the input's slow level */
     uint32_t ghold;                          /* its hold left, samples */
     uint32_t pre_i;                          /* the pre-delay's place */
 } fx_room PLAT_POOL;
-static int16_t fx_pre[FX_PRE_N] PLAT_POOL;   /* the pre-delay (64 units a step: 90 dB under the sends' full scale) */
+static int16_t fx_pre[FX_PRE_N / 2u] PLAT_POOL;   /* the pre-delay (64 units a step: 90 dB under the sends' full scale) */
 
 #define FX_IDLE (fx_room.idle)
 fx_t fx PLAT_POOL;
@@ -75,7 +78,12 @@ fxq_t fxq PLAT_POOL;
 /* MIX REVERB's (the main loop's: its words each read whole by the bus) */
 void fx_room_cfg(const fx_rv_t *c)
 {
-    fx_room.c = *c;
+    fx_room.c = *c;                          /* (the room at half the rate: its samples' counts halved, its one-poles'
+                                              * steps taken twice; its lines' feedback the same, length and rate both
+                                              * halved) */
+    fx_room.c.pre = c->pre / 2u, fx_room.c.glen = c->glen / 2u, fx_room.c.mdep = c->mdep * 0.5f;
+    fx_room.c.damp = 1.0f - (1.0f - c->damp) * (1.0f - c->damp);
+    fx_room.c.in_k = 1.0f - (1.0f - c->in_k) * (1.0f - c->in_k);
     if (c->rt != fx_room.rt_at || c->size != fx_room.size_at || c->type != fx_room.type) {   /* (the lines' feedback:
                                               * -60 dB in rt, 10^(-3 len / (rt rate)) a pass, at the lengths it will have) */
         uint32_t i;
@@ -101,11 +109,12 @@ FX_HOT static void fx_room_lay(void)
         uint32_t len = FX_RL[t][i];
         if (i < FX_NRL)
             len = (uint32_t)((float)len * fx_room.c.size);
+        len = FX_HL(len);
         len = len < 16u ? 16u : len;
         fx_room.ring[i].at = (uint16_t)at, fx_room.ring[i].len = (uint16_t)len;
         if (t != fx_room.type || fx_room.ring[i].i >= len)
             fx_room.ring[i].i = 0;
-        at += FX_RL[t][i];
+        at += FX_HL(FX_RL[t][i]);
     }
     fx_room.type = t, fx_room.size_at = fx_room.c.size;
 }
@@ -146,12 +155,12 @@ FX_IN float fx_room_next(float x)
     if (c->glen) {                           /* the gate: a hit (the input well over its slow level) holds it open its
                                               * LENGTH from its last loud sample */
         const float a = fm_fabsf(x);
-        fx_room.gs += (a - fx_room.gs) * 0.0005f;
+        fx_room.gs += (a - fx_room.gs) * 0.001f;   /* (steps at the half rate, as all here) */
         if (a > 3.0f * fx_room.gs + 2000.0f)
             fx_room.ghold = c->glen;
         {
             const float aim = fx_room.ghold ? 1.0f : 0.0f;
-            fx_room.gate += (aim - fx_room.gate) * (aim > fx_room.gate ? 0.05f : 0.004f);
+            fx_room.gate += (aim - fx_room.gate) * (aim > fx_room.gate ? 0.1f : 0.008f);
         }
         fx_room.ghold -= fx_room.ghold ? 1u : 0u;
     }
@@ -174,7 +183,7 @@ FX_IN float fx_room_next(float x)
     if (c->mdep > 0.0f) {                    /* the plate's and the hall's sweep: two lines read a little newer, a
                                               * triangle's slow way (0.5 and 0.37 Hz) */
         float t1, t2;
-        fx_room.mph += 0.5f / BS2_RATE;
+        fx_room.mph += 1.0f / BS2_RATE;
         fx_room.mph -= fx_room.mph >= 1.0f ? 1.0f : 0.0f;
         t1 = fx_room.mph < 0.5f ? 2.0f * fx_room.mph : 2.0f - 2.0f * fx_room.mph;
         t2 = 1.0f - t1;
@@ -217,7 +226,15 @@ FX_HOT float fx_next(float x, float s, float g, float *echo)
     fx.idle++;
     {
         PROF2_AT(pt);
-        const float r = fx_room_next(x);
+        float r;                             /* (the room at half the rate: a pair's average in, straight lines between
+                                              * its outputs, as the spring's; its walls' low passes far under 11 kHz.
+                                              * A/B'd unheard, 2026-12-18; half its cost and its buffer) */
+        if ((fx_room.odd ^= 1u) != 0u)
+            fx_room.x0 = x, r = fx_room.y0;
+        else {
+            const float y = fx_room_next(0.5f * (fx_room.x0 + x));
+            r = 0.5f * (fx_room.y0 + y), fx_room.y0 = y;
+        }
         PROF2_ADD(5, pt);
         return e + r;
     }
