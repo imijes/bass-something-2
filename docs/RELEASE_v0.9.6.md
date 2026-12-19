@@ -19,7 +19,9 @@ The full guide is `docs/MANUAL.md`.
     MASTER knob sets only the headphones and the speaker.
   - The motion recorder records MIX HOME's knobs, mutes and solos.
 - **Screen mirroring:** the screen and panel live on an iPhone (FM-1 Live) or a computer (FM-1 Big Screen), over USB.
-  While a viewer watches, the USB audio's instrument channels rest and the animations slow, for the sound's sake.
+  While a viewer watches, the USB audio's instrument channels rest and the animations slow, for the sound's sake (in
+  a busy song, to two frames a second). Mirroring a very busy song can still drop out now and then: close the viewer
+  while you record, or turn on CPU BOOST.
 - **Space Something 201:** ECHO SENDS (SEL after ECHO MODS) sets each send PRE or POST its instrument's volume; ECHO
   TAPE has the echo's PAN; the motion recorder records ECHO VOICE's seven knobs.
 - **Less overload, no dropouts in a busy song:** with the drums, the bass, the piano, the organ and the echo all
@@ -39,6 +41,7 @@ The full guide is `docs/MANUAL.md`.
 - **Backups with SEND CLK on:** the MIDI clock now pauses while a backup, a restore or an update runs. Backups used to
   fail with SEND CLK on.
 - **The panels** of every HOME redrawn from measurements of their photos.
+- **MIX's buttons on GLO's pages:** FX on a GLO page opened from MIX opened the bass's FX; it opens MIX REVERB.
 - **The bass's Volume** (MASTER, SELECT) shows its value while it turns, as the other instruments' volumes do.
 - **A smaller firmware:** the code and data that run from RAM are stored packed and unpacked at each start (UPKR),
   freeing 17 KB of flash.
@@ -47,4 +50,4 @@ The full guide is `docs/MANUAL.md`.
   clock, a fix for flash writes while the second core runs, and the classic install on Linux and ChromeOS (it used to
   stop after a few sectors).
 
-The firmware is 512,688 B, with about 69 KB of flash and 29 KB of RAM free.
+The firmware is 512,732 B, with about 69 KB of flash and 29 KB of RAM free.
