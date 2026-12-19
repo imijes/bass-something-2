@@ -26,6 +26,19 @@ def chord(keys, at, held):
     return [(at, [f"key {k} down {v}" for k, v in keys]), (at + held, [f"key {k} up" for k, _ in keys])]
 
 
+def beat(at, until):
+    """a beat over MIDI from `at` to `until` ms, 120 BPM: the drums' kick, snare and hats on channel 10, the bass on 1"""
+    ev, t, i = [], at, 0
+    while t < until:
+        m = ["midi 99 2A 64"] + (["midi 99 24 7F"] if i % 4 == 0 else []) + (["midi 99 26 70"] if i % 8 == 4 else [])
+        if i % 4 == 0:
+            m += ["midi 90 %02X 70" % (36 if i % 16 < 8 else 43)]
+        if i % 4 == 3:
+            m += ["midi 80 %02X 00" % (36 if i % 16 < 8 else 43)]
+        ev.append((t, m)); t += 250; i += 1
+    return ev + [(until - 10, ["midi 80 24 00", "midi 80 2B 00"])]
+
+
 def turns(enc, at, n, step, every=80):
     """n detents of `step` on enc, from `at` ms, `every` ms apart"""
     return [(at + i * every, [f"spin {enc} {step}"]) for i in range(n)]
@@ -46,8 +59,8 @@ GIFS = [
      chord(CHORD1, 300, 2000) + turns("K2", 2600, 8, -1, 120) + turns("K2", 3800, 8, 1, 120)
      + [(5800, ["tap HOME"])] + chord(CHORD2, 7000, 1500)),            # a chord, the 8' drawbar in and out (the dive,
                                                                         # the Hints off: GLO DISPLAY's K3), HOME again
-    ("screen-tour.gif", 0, ["tap GLO"] * 7 + ["wait 30", "turn K3 -1", "wait 30", "tap HOME"], 15000,
-     [(2200 + i * 2600, ["tap HOME"]) for i in range(5)]),             # HOME round the five, the Hints off: the site's top
+    ("screen-tour.gif", 0, ["tap GLO"] * 7 + ["wait 30", "turn K3 -1", "wait 30", "tap HOME"], 17800,
+     [(2200 + i * 2600, ["tap HOME"]) for i in range(6)]),             # HOME round the six, the Hints off: the site's top
     ("screen-walk.gif", 3, ["tap GLO"] * 7 + ["wait 30", "turn K3 -1", "wait 30", "tap HOME"], 15000,
      chord(CHORD1, 300, 3000) + turns("K2", 1200, 8, -1, 120)            # the organ: a chord, the 8' drawbar's dive,
      + [(3600, ["tap LFO"]), (5000, ["tap LFO"])]                        # the Leslie (CABINET, ROTORS),
@@ -63,6 +76,11 @@ GIFS = [
      + [(14400, ["tap HOME"])]),                                           # and HOME: the site's, after the echo
     ("screen-echo-home.gif", 4, [], 7000,
      turns("K1", 2500, 10, 3) + turns("K1", 3500, 10, -3)),             # REPEAT RATE up and back
+    ("screen-mix-home.gif", 5, ["tap GLO"] * 7 + ["wait 30", "turn K3 -1", "wait 30", "tap HOME"], 11000,
+     beat(0, 11000)                                                     # the drums and the bass over MIDI (the meter,
+     + [(2800, ["key 2 down 100"]), (3000, ["key 2 up"]),               # the needle), the drums muted (their key,
+        (4600, ["key 2 down 100"]), (4800, ["key 2 up"]),               # F#3) and back,
+        (6200, ["tap FX"]), (8800, ["tap FX"])]),                       # MIX REVERB and back
 ]
 
 

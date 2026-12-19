@@ -7,16 +7,17 @@ arp rhythms with its 32-step sequencer (four sequences) and 128 named patches, a
 shows on the FM-1's screen as a small Bass Station II front panel. MIDI comes in over USB, Bluetooth and TRS, and
 goes out over USB and Bluetooth.
 
-A second instrument plays beside the synth: [Drum Something 400](#s6), 13 drums with their own sequencer and songs. A third, [Piano Something 368X](#piano-something-368x), is an electric piano; a fourth, [Organ Something B3](#organ-something-b3), a tonewheel organ with its Leslie; [Space Something 201](#space-something-201) is a tape echo and spring reverb that all four can send into, and [Mix Something 850](#mix-something-850) mixes them all: a channel each with its tone and reverb, pans, a kick duck, a mix bus and a limiter.
+A second instrument plays beside the synth: [Drum Something 400](#s6), 13 drums with their own sequencer and songs. A third, [Piano Something 368X](#s7), is an electric piano; a fourth, [Organ Something B3](#s8), a tonewheel organ with its Leslie; [Space Something 201](#s9) is a tape echo and spring reverb that all four can send into, and [Mix Something 850](#s10) mixes them all: a channel each with its tone and reverb, pans, a kick duck, a mix bus and a limiter.
 
 It's also a companion for Cyma Forma's RND Synth (firmware 1.4): it keeps 32 of its patches as seeds with their locks
-(type, key, tracks), sends them back, and mixes its four tracks (see [RND Synth](#s9)).
+(type, key, tracks), sends them back, and mixes its four tracks (see [RND Synth](#s13)).
 
 ![Bass Something 2's HOME page, animated: the name, the red P01 display and the whole Bass Station II panel; then FREQUENCY turned, the camera diving into the filter's knob and back out to HOME](img/screen-bass-home.gif "Bass Something 2 playing")
 ![Drum Something 400's HOME page, animated: the panel with its two red displays; then SEQ tapped, the patterns' page, and HOME again](img/screen-drum-home.gif "Drum Something 400")
 ![Piano Something 368X's HOME page, animated: chords played, their notes ringing as bars over the RMI Electra-piano's front panel; then ORGAN MODE turned on and off, the camera diving into the tone tablets and back out](img/screen-piano-home.gif "Piano Something 368X")
 ![Organ Something B3's HOME page, animated: a chord played on the B-3 console with its drawbars; then the 8' drawbar turned, the camera diving into it and back out to HOME](img/screen-organ-home.gif "Organ Something B3")
 ![Space Something 201's HOME page, animated: its name and mode above the whole RE-201 front panel; then REPEAT RATE turned, the camera diving into the knob and back out](img/screen-echo-home.gif "Space Something 201")
+![Mix Something 850's HOME page, animated: a beat over MIDI moving the meters and the VU needle, the drums muted on their key and back, then FX: MIX REVERB, and back](img/screen-mix-home.gif "Mix Something 850")
 ![The RND Synth Companion, animated: GLO held, its splash; then an RND Synth patch arriving by SysEx and kept with SAVE, and its PRESET, PATCH and TRACKS pages](img/screen-rnd.gif "RND Synth Companion")
 
 ---
@@ -29,15 +30,19 @@ It's also a companion for Cyma Forma's RND Synth (firmware 1.4): it keeps 32 of 
 4. The sound
 5. The arpeggiator and the sequencer
 6. Drum Something 400
-7. Patches and saving
-8. SysEx: a Bass Station II editor
-9. RND Synth
-10. MIDI and audio
-11. The screen reader
-12. Troubleshooting
-13. Credits
+7. Piano Something 368X
+8. Organ Something B3
+9. Space Something 201
+10. Mix Something 850
+11. Patches and saving
+12. SysEx: a Bass Station II editor
+13. RND Synth
+14. MIDI and audio
+15. The screen reader
+16. Troubleshooting
+17. Credits
 
-The other instruments, in section 6: [Piano Something 368X](#piano-something-368x) · [Organ Something B3](#organ-something-b3) · [Space Something 201](#space-something-201) · [Mix Something 850](#mix-something-850)
+The instruments in the order HOME goes round them: the bass (sections 3 to 5), then [Drum Something 400](#s6), [Piano Something 368X](#s7), [Organ Something B3](#s8), [Space Something 201](#s9) and [Mix Something 850](#s10).
 
 ---
 
@@ -310,7 +315,7 @@ its value in a cyan label on it while it turns.
 | K1 · OSC1 | Oscillator 1's level, 0 to 127. |
 | K2 · OSC2 | Oscillator 2's level. |
 | K3 · SOURCE | The mixer's switch: what K4 sets, Noise, Ring or Ext. It isn't saved with the patch, like the switch on a Bass Station II. |
-| K4 · Noise, Ring or Ext | The level the switch picks: the noise or the ring modulator (both kept by the patch), or Ext: the computer's sound over USB, through the filter and the amp (see USB audio in [section 9](#s10)). Ext is saved with the patch. |
+| K4 · Noise, Ring or Ext | The level the switch picks: the noise or the ring modulator (both kept by the patch), or Ext: the computer's sound over USB, through the filter and the amp (see USB audio in [section 13](#s14)). Ext is saved with the patch. |
 
 ### FILTERS (FX)
 
@@ -559,7 +564,7 @@ contains no samples of the original.
 
 ![Drum Something 400's HOME page: the panel, with two red displays above the keypad and the drums' buttons along the bottom](img/screen-drum-home.png "HOME, tapped on HOME")
 
-Tap HOME on HOME to go round the instruments: Bass Something 2, Drum Something 400, Piano Something 368X (see [Piano Something 368X](#piano-something-368x)), Space Something 201 (see [Space Something 201](#space-something-201)), and back. From any other page, hold it for a second. In Drum Something 400, every button
+Tap HOME on HOME to go round the instruments: Bass Something 2, Drum Something 400, Piano Something 368X (see [Piano Something 368X](#s7)), Space Something 201 (see [Space Something 201](#s9)), and back. From any other page, hold it for a second. In Drum Something 400, every button
 does a drum job, listed below, and the keys play the drums.
 
 ### Its keys and channels
@@ -703,7 +708,7 @@ notes in the pattern, TRANSPORT doesn't start the bass's sequence with the drums
 other. The part is saved with the drums' patterns, and in a backup. A backup from v0.9.4 or earlier still restores,
 with the bass's parts empty.
 
-The drums ring in the reverb every instrument shares. How much of them goes in is the drums' REVERB on MIX HOME, and the reverb itself (DECAY, TONE, INPUT TONE) is MIX REVERB, FX on MIX HOME: see [Mix Something 850](#mix-something-850). Each drum's own send into it stays as voiced.
+The drums ring in the reverb every instrument shares. How much of them goes in is the drums' REVERB on MIX HOME, and the reverb itself (DECAY, TONE, INPUT TONE) is MIX REVERB, FX on MIX HOME: see [Mix Something 850](#s10). Each drum's own send into it stays as voiced.
 
 ### MIDI
 
@@ -723,7 +728,7 @@ The roll works over MIDI too, by CC on the drums' CC channel (not by a note): CC
 
 ---
 
-### Piano Something 368X
+## 7. Piano Something 368X
 
 The third instrument, Piano Something 368X, is inspired by the RMI Electra-piano 368X, the 1970s electronic piano with
 its seven stop toggles: a piano, a harpsichord and a lute, each from its own tone generator per key, polyphonic (eight
@@ -751,7 +756,7 @@ GLOBAL KEYS.
 
 | Control | What it does |
 | --- | --- |
-| K3 · PIANO CC (GLOBAL CC CHANNELS) | The channel its CCs come in on, and the Space Echo's (section 10's numbers, its sends with them): OFF, 1 to 16 or ALL. 3 by default. |
+| K3 · PIANO CC (GLOBAL CC CHANNELS) | The channel its CCs come in on, and the Space Echo's (section 14's numbers, its sends with them): OFF, 1 to 16 or ALL. 3 by default. |
 | K3 · PIANO (GLOBAL MIDI CHANNELS) | The channel its notes come in on and its keys' notes go out on. 3 by default. |
 | K4 · ROUTE (GLOBAL KEYS) | Notes from one instrument to the other, inside the FM-1: OFF, PIANO>BASS, BASS>PIANO or BOTH. |
 
@@ -764,7 +769,7 @@ chord. BASS>PIANO plays what the bass plays on the piano too: its keys, its MIDI
 does both, and can't loop: a routed note is never routed again or sent out over MIDI, and while the piano is playing
 the bass, the bass sends nothing back.
 
-#### The piano's part
+### The piano's part
 
 Each drum pattern (00 to 98) has a piano part beside its drums, played with it and saved with it.
 
@@ -786,7 +791,9 @@ Its sound is synthesised, each key's tone and decay modelled on recordings of a 
 all the instruments share (its REVERB on MIX HOME). LUTE is the harpsichord's tone through the 368X's lute filter (a low pass about 1.3 kHz),
 its level set by ear, as is how much softer a PP toggle is: the recordings can't measure those.
 
-### Organ Something B3
+---
+
+## 8. Organ Something B3
 
 ![ORGAN HOME: a drawbar turned, the camera diving in on it and back](img/screen-organ-home.gif)
 
@@ -884,7 +891,9 @@ the organ's core is the one behind, thins the organ's quietest tonewheels (never
 piano's voices are also made on whichever of the FM-1's two cores has more room, block by block. It says nothing;
 GLO's CPU1 readout counts what it trimmed (see Global settings).
 
-### Space Something 201
+---
+
+## 9. Space Something 201
 
 Space Something 201 is a tape echo and spring reverb inspired by the Roland RE-201 Space Echo, the 1974 tape loop with
 three playback heads and a three-spring reverb tank. It isn't an instrument: the synth, the drums and the electric piano
@@ -953,7 +962,11 @@ Its knobs keep themselves with the GLO settings, so SAVE has nothing to do here,
 [Control changes](#control-changes)). Its sound is modelled on measurements of a software RE-201, AudioThing's Outer Space 2, and
 on Roland's own service notes and owner's manual.
 
-### Mix Something 850
+---
+
+## 10. Mix Something 850
+
+![Mix Something 850's HOME page, animated: a beat over MIDI moving the meters and the VU needle, the drums muted on their key and back, then FX: MIX REVERB, and back](img/screen-mix-home.gif "Mix Something 850")
 
 Mix Something 850 is the mixer for all of it, its front panel inspired by the Acoustic 850 mixer and its mix bus by
 the Bastl Bestie. It isn't an instrument: the bass, the drums, the piano and the organ each have a channel, the
@@ -1020,7 +1033,9 @@ GATED opens on each hit and closes after its LENGTH: it suits drums best. To hea
 
 ![MIX REVERB: the TYPE knob, then the type's three knobs on their plate](img/screen-mix-reverb.png "MIX REVERB (FX)")
 
-## 7. Patches and saving
+---
+
+## 11. Patches and saving
 
 Bass Something 2 holds 128 patches, P01 to P99 and then 100 to 128 (the display has three digits, as a Bass Station
 II's). Each patch is a complete sound: the settings of every control described in [section 4](#s4), plus the arp and
@@ -1067,7 +1082,7 @@ basses, P11 to P20 leads, and P21 to P32 show off the rest of the voice:
 | P32 | TALKING WAH | the band pass opening and closing on each note |
 
 Updating the firmware keeps the patches you have. To get the factory ones back, send the factory bank,
-`bs2/presets/factory.syx` in the source (see [SysEx](#s8)).
+`bs2/presets/factory.syx` in the source (see [SysEx](#s12)).
 
 ![The MASTER panel: the Volume, the red display showing P01, the Save and Patch buttons](img/screen-patch.png "SEL: the MASTER")
 
@@ -1147,7 +1162,7 @@ This is apart from SysEx (below), which moves Bass Station II patches to and fro
 
 ---
 
-## 8. SysEx: a Bass Station II editor
+## 12. SysEx: a Bass Station II editor
 
 Bass Something 2 reads and writes Novation Bass Station II patch dumps, so a Bass Station II editor or librarian can store
 its sounds, and Bass Station II patches (`.syx` files) can play on the FM-1. SysEx goes over the USB cable only.
@@ -1199,7 +1214,7 @@ Values beyond what an FM-1 control can reach are brought to its nearest.
 
 ---
 
-## 9. RND Synth
+## 13. RND Synth
 
 ![The RND Synth Companion splash: the RND Synth and the FM-1 side by side on black between RND SYNTH and COMPANION in cyan](img/screen-rnd-splash.png "GLO held: the RND Synth Companion's splash")
 
@@ -1308,7 +1323,7 @@ A computer can send it the same way, or have the FM-1 send the RND SEED slot's p
 
 ---
 
-## 10. MIDI and audio
+## 14. MIDI and audio
 
 MIDI comes in over USB, Bluetooth and the TRS jack. A note on GLO's channel plays the voice (or the arp, or
 transposes the sequencer). MIDI clock and start drive the arp and the sequencer (see SYNC). Control changes on GLO's
@@ -1590,7 +1605,7 @@ AUDIO), or mirror lighter songs.
 
 ---
 
-## 11. The screen reader
+## 15. The screen reader
 
 Bass Something 2 tells a screen reader what's on its screen, through the
 [FM-1 Screen Reader](https://charlesvestal.github.io/fm1-reader/): the page, the patch and the settings when the
@@ -1599,7 +1614,7 @@ emulator does the same, with your own screen reader or with its built-in voice.
 
 ---
 
-## 12. Troubleshooting
+## 16. Troubleshooting
 
 **No sound:** turn MASTER up. Check the mixer's levels on SUB OSC + MIXER (EDIT three times) and the Frequency on the FILTERS (FX); a random sound can be
 quiet. On GLOBAL KEYS, LOCAL must be ON for the keys to play. On MIX HOME, check the channel isn't muted (its key
@@ -1653,7 +1668,7 @@ Without it, REC starts the chip's own update mode, which only the rescue tool ca
 
 ---
 
-## 13. Credits
+## 17. Credits
 
 Bass Something 2 is by **John Brown** ([@imijes](https://github.com/imijes)), under MPL-2.0. It's built on the work of others:
 

@@ -42,7 +42,11 @@ The full guide is `docs/MANUAL.md`.
   fail with SEND CLK on.
 - **The panels** of every HOME redrawn from measurements of their photos.
 - **The startup screen** names the Hammond B-3 too, among the instruments' "Inspired by" lines.
-- **The manual's pictures** and the site's animations retaken from this release, and the web emulator built from it.
+- **The manual's pictures** and the site's animations retaken from this release, a new one of Mix Something 850, the
+  HOME tour round all six, and the web emulator built from it.
+- **The manual's chapters in HOME's order:** the bass, then Drum Something 400, Piano Something 368X, Organ Something
+  B3, Space Something 201 and Mix Something 850, each a chapter of its own (sections 6 to 10); the rest moved down,
+  the credits now section 17.
 - **MIX's buttons on GLO's pages:** FX on a GLO page opened from MIX opened the bass's FX; it opens MIX REVERB.
 - **The bass's Volume** (MASTER, SELECT) shows its value while it turns, as the other instruments' volumes do.
 - **A smaller firmware:** the code and data that run from RAM are stored packed and unpacked at each start (UPKR),
