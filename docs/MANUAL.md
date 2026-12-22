@@ -1329,7 +1329,11 @@ MIDI comes in over USB, Bluetooth and the TRS jack. A note on GLO's channel play
 transposes the sequencer). MIDI clock and start drive the arp and the sequencer (see SYNC). Control changes on GLO's
 CC CHAN turn the sound's knobs (see Control changes below). Pitch bend, the mod wheel (CC 1) and aftertouch (channel or
 poly) on GLO's channel play the bass as its own wheels and keys' pressure do, as FX's WHEELS and AFTERTOUCH set them
-(section 4's mods). They are settings, not a patch's, so every sound shares them. The piano and the drums ignore them. Other messages are shown on the bottom line but change nothing.
+(section 4's mods). They are settings, not a patch's, so every sound shares them. The piano and the drums ignore them.
+Program Change on the bass's channel (GLOBAL MIDI CHANNELS' BASS; ALL takes any channel, OFF ignores it) selects a
+patch directly: program 0 is P01, 1 is P02, up to 127 for P128. It works from any page, keeps the arp or sequencer
+running as PRESET does, and shows PATCH and the number on the screen. Program Change on other channels is ignored.
+Other messages are shown on the bottom line but change nothing.
 
 The keys go out over USB and Bluetooth: their notes with velocity, and their pressure as poly aftertouch.
 
