@@ -1,0 +1,51 @@
+# MIDI Program Change (0xC0) on the bass's channel selects a patch directly: program 0 is P01 and 127 is P128.
+# It works from any page, keeps the arp or sequencer as PRESET does, and follows GLO MIDI CHANNELS' BASS (OFF
+# ignores it, ALL takes any channel). Other channels' Program Changes are ignored.
+# tools/build.py bs2 --host, then from the repository's root
+#   bs2/build/host/bass-something-2_host bs2/tests/pc.txt bs2/build/host
+wait 600
+listen
+expect slot 0
+# program 1: P02, said on the screen
+midi C0 01
+wait 50
+expect slot 1
+said PATCH 02
+expect dirty 1
+# another channel (2): the bass untouched
+midi C1 05
+wait 50
+expect slot 1
+# program 31: P32 TALKING WAH, its sound loaded
+midi C0 1F
+wait 50
+expect slot 31
+expect cutoff 36
+expect filter 2
+said PATCH 32
+# program 127: P128, the last slot; the same again leaves it
+midi C0 7F
+wait 50
+expect slot 127
+said PATCH 128
+midi C0 7F
+wait 50
+expect slot 127
+said PATCH 128
+# GLO MIDI CHANNELS: BASS OFF ignores Program Change; ALL takes it on any channel
+tap GLO
+wait 30
+expect page 17
+spin K1 -1
+wait 30
+expect chan 0
+midi C0 02
+wait 50
+expect slot 127
+spin K1 17
+wait 30
+expect chan 17
+midi C5 02
+wait 50
+expect slot 2
+said PATCH 03

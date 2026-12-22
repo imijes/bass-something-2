@@ -729,6 +729,7 @@ static volatile uint8_t dt_cc_roll;          /* the roll held by CC 66 (MIDI in'
 #define KEYQ_RMI (1u << 16)                  /* (keyq: a key of the RMI's mode, rmi_note's) */
 #define KEYQ_B3 (1u << 17)                   /* (keyq: a key of the organ's mode, b3_note's) */
 #define CCQ_ORGAN (1u << 30)                 /* (ccq: one on the organ's CC channel, organ_cc's) */
+#define CCQ_PC (1u << 31)                    /* (ccq: a Program Change on the bass's channel: patch_pc) */
 static uint32_t l_ch(uint32_t v) { return v == 0u ? 5u : v == 5u ? 0u : v; }   /* its lower manual's, as stored (0
                                               * and 5 swapped) */
 static uint32_t o_ch(uint32_t v) { return v == 0u ? 4u : v == 4u ? 0u : v; }   /* the organ's channels as stored
@@ -1531,6 +1532,9 @@ static void midi_in(void)                    /* audio interrupt: the keys' notes
         } else if ((st & 0xF0u) == 0xB0u) {  /* a CC: a knob of the sound's on CC CHAN alone (cc_apply) */
             if (cc)
                 fifo_put(&ccq, d1 | d2 << 8);
+        } else if ((st & 0xF0u) == 0xC0u) {  /* a Program Change on the bass's channel: P01..P128 (main loop) */
+            if (ours)
+                fifo_put(&ccq, d1 | CCQ_PC);
         } else if (!ours)                    /* a note on another channel */
             ;
         else if ((st & 0xF0u) == 0x90u && d2) {
@@ -4000,6 +4004,40 @@ static void slot_disp(char *t)               /* the display's three digits: P01 
 #include "bs2_rnd.c"                      /* RND seeds: the RND Synth's, captured, kept in their table, sent back */
 
 static void seq_keep(int now);
+static int patch_switch(uint32_t s)          /* slot s's sound, at once (what was not saved is left): 1 changed */
+{
+    uint8_t on, mode, latch;
+    if (s >= NSLOTS || s == set.slot)
+        return 0;
+    on = patch.arp_on, mode = patch.arp_mode, latch = patch.latch;
+    seq_keep(1);                             /* (the sequence made here, kept before it goes) */
+    ui.dt_b_saved = ui.dt_b_paused = 0;      /* (TRANSPORT's memory: of the sound that was) */
+    set.slot = (uint8_t)s;
+    patch = BANK_P(s);
+    memcpy(cur_name, names.n[s], PNAME_N);
+    ui.org = 0;
+    ui.org_at = 0;
+    if (on) {                                /* the arp or the sequencer playing: on still, as it was (the new sound's
+                                              * own notes, sequence and tempo; not kept into its slot) */
+        patch.arp_on = on;
+        patch.arp_mode = mode;
+        patch.latch = latch;
+    }
+    set_dirty = 1;
+    ui.redraw = 1;
+    return 1;
+}
+static void patch_pc(uint32_t p)             /* a MIDI Program Change on the bass's channel: 0..127 -> P01..P128 */
+{
+    char t[4];
+    if (p >= NSLOTS)
+        return;
+    if (p != set.slot)
+        ui.pdir = (int8_t)(p > set.slot ? 1 : -1);
+    patch_switch(p);
+    slot_text(t);
+    app_say("PATCH", t);
+}
 static int env_page(void) { return ui.page == PG_AENV || ui.page == PG_MENV || ui.page == PG_EMOD; }   /* the ENV group's */
 static const param_t *env_mod_p(void)        /* the ENV group's page's settings for the mod envelope */
 {
@@ -4408,23 +4446,7 @@ static int knob_turn(uint32_t k, int32_t e)
     if (PATCH_PAGE(ui.page) && k == EN_PRESET) {   /* a slot: its sound at once (what was not saved is left) */
         uint32_t s = (uint32_t)clamp((int32_t)set.slot + e, 0, NSLOTS - 1);
         ui.pdir = (int8_t)(e < 0 ? -1 : 1);
-        if (s != set.slot) {
-            uint8_t on = patch.arp_on, mode = patch.arp_mode, latch = patch.latch;
-            seq_keep(1);                     /* (the sequence made here, kept before it goes) */
-            ui.dt_b_saved = ui.dt_b_paused = 0;   /* (TRANSPORT's memory: of the sound that was) */
-            set.slot = (uint8_t)s;
-            patch = BANK_P(s);
-            memcpy(cur_name, names.n[s], PNAME_N);
-            ui.org = 0;
-            ui.org_at = 0;
-            if (on) {                        /* the arp or the sequencer playing: on still, as it was (the new
-                                              * sound's own notes, sequence and tempo; not kept into its slot) */
-                patch.arp_on = on;
-                patch.arp_mode = mode;
-                patch.latch = latch;
-            }
-            set_dirty = 1;
-        }
+        patch_switch(s);
         return 1;
     }
     if (ui.page == PG_ARP && k == EN_K1 && (ext_clock() || dq.run))   /* TEMPO: MIDI clock's while it leads (the patch's kept) */
@@ -7248,8 +7270,10 @@ static void input(void)
     while (fifo_get(&recq, &k))              /* MIDI in's notes while recording */
         if (seq_rec)
             step_enter(k);
-    while (fifo_get(&ccq, &k))               /* MIDI in's CCs on CC CHAN */
-        if (k & CCQ_ORGAN)
+    while (fifo_get(&ccq, &k))               /* MIDI in's CCs on CC CHAN, and the bass's Program Changes */
+        if (k & CCQ_PC)
+            patch_pc(k & 0x7Fu);
+        else if (k & CCQ_ORGAN)
             organ_cc(k & 0x7Fu, k >> 8 & 0x7Fu);
         else if (k & CCQ_DRUM)
             dt_roll_cc(k & 0x7Fu, k >> 8 & 0x7Fu, k >> 18);
